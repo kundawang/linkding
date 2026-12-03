@@ -111,7 +111,25 @@ def _get_bookmark_list_preview(
 
         form_data["name"] = "Preview Bundle"  # Set dummy name for form validation
         form = BookmarkBundleForm(form_data)
-        preview_bundle = form.save(commit=False)
+        if form.is_valid():
+            preview_bundle = form.save(commit=False)
+        else:
+            # The form data may be invalid (e.g. an invalid search expression
+            # while typing). Still build a preview bundle from the raw input so
+            # that the preview applies the same filter semantics - invalid
+            # expressions simply match nothing.
+            preview_bundle = BookmarkBundle(
+                search=form_data.get("search", ""),
+                any_tags=form_data.get("any_tags", ""),
+                all_tags=form_data.get("all_tags", ""),
+                excluded_tags=form_data.get("excluded_tags", ""),
+                filter_unread=form_data.get(
+                    "filter_unread", BookmarkBundle.FILTER_STATE_OFF
+                ),
+                filter_shared=form_data.get(
+                    "filter_shared", BookmarkBundle.FILTER_STATE_OFF
+                ),
+            )
 
     search = BookmarkSearch(bundle=preview_bundle)
     bookmark_list = ActiveBookmarkListContext(request, search)

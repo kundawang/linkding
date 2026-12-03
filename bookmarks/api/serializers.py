@@ -12,6 +12,10 @@ from bookmarks.models import (
     build_tag_string,
 )
 from bookmarks.services import bookmarks, bundles
+from bookmarks.services.search_query_parser import (
+    SearchQueryParseError,
+    parse_search_query,
+)
 from bookmarks.services.tags import get_or_create_tag
 from bookmarks.services.wayback import generate_fallback_webarchive_url
 from bookmarks.utils import app_version
@@ -55,6 +59,15 @@ class BookmarkBundleSerializer(serializers.ModelSerializer):
             "date_created",
             "date_modified",
         ]
+
+    def validate_search(self, value):
+        try:
+            parse_search_query(value)
+        except SearchQueryParseError as e:
+            raise serializers.ValidationError(
+                f"Invalid search query: {e.message} at position {e.position}"
+            )
+        return value
 
     def create(self, validated_data):
         bundle = BookmarkBundle(**validated_data)

@@ -9,7 +9,10 @@
   {% formfield form.search has_help=True %}
   {{ form.search.errors }}
   {% formhelp form.search %}
-    All of these search terms must be present in a bookmark to match.
+    Filter bookmarks using the search query syntax: combine terms with
+    <code>AND</code>/<code>OR</code>/<code>NOT</code> and parentheses, use
+    <code>#tag</code> for tag conditions. Multiple space-separated terms must
+    all be present in a bookmark to match.
   {% endformhelp %}
 </div>
 <div class="form-group">

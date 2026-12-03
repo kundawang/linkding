@@ -15,6 +15,10 @@ from bookmarks.models import (
     sanitize_tag_name,
 )
 from bookmarks.services.bookmarks import create_bookmark, update_bookmark
+from bookmarks.services.search_query_parser import (
+    SearchQueryParseError,
+    parse_search_query,
+)
 from bookmarks.type_defs import HttpRequest
 from bookmarks.validators import BookmarkURLValidator
 from bookmarks.widgets import (
@@ -243,6 +247,16 @@ class BookmarkBundleForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs, error_class=FormErrorList)
+
+    def clean_search(self):
+        value = self.cleaned_data.get("search", "")
+        try:
+            parse_search_query(value)
+        except SearchQueryParseError as e:
+            raise forms.ValidationError(
+                f"Invalid search query: {e.message} at position {e.position}"
+            )
+        return value
 
 
 class BookmarkSearchForm(forms.Form):
