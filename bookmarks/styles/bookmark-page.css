@@ -516,4 +516,10 @@ ld-bookmark-page {
       display: inline-block;
     }
   }
+
+  &[data-bulk-action="bulk_replace_tag"] {
+    & ld-tag-autocomplete[class~="bulk-replace-tags-field"] {
+      display: inline-block;
+    }
+  }
 }

@@ -20,6 +20,9 @@ from bookmarks.models import (
 from bookmarks.services import assets as asset_actions
 from bookmarks.services import tasks
 from bookmarks.services.bookmarks import (
+    BookmarksNotOwnedForReplacement,
+    TagNotFoundForReplacement,
+    TagReplaceError,
     archive_bookmark,
     archive_bookmarks,
     create_html_snapshots,
@@ -27,6 +30,7 @@ from bookmarks.services.bookmarks import (
     mark_bookmarks_as_read,
     mark_bookmarks_as_unread,
     refresh_bookmarks_metadata,
+    replace_tag_bookmarks,
     share_bookmarks,
     tag_bookmarks,
     unarchive_bookmark,
@@ -408,6 +412,28 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
         if bulk_action == "bulk_untag":
             tag_string = convert_tag_string(request.POST["bulk_tag_string"])
             return untag_bookmarks(bookmark_ids, tag_string, request.user)
+        if bulk_action == "bulk_replace_tag":
+            old_tag_string = convert_tag_string(
+                request.POST.get("bulk_old_tag_string", "")
+            )
+            new_tag_string = convert_tag_string(
+                request.POST.get("bulk_new_tag_string", "")
+            )
+            try:
+                replace_tag_bookmarks(
+                    bookmark_ids,
+                    old_tag_string,
+                    new_tag_string,
+                    request.user,
+                )
+            except TagNotFoundForReplacement:
+                return HttpResponseBadRequest("Tag to replace does not exist")
+            except BookmarksNotOwnedForReplacement:
+                return HttpResponseForbidden(
+                    "Cannot replace tags on bookmarks owned by another user"
+                )
+            except TagReplaceError as error:
+                return HttpResponseBadRequest(str(error))
         if bulk_action == "bulk_read":
             return mark_bookmarks_as_read(bookmark_ids, request.user)
         if bulk_action == "bulk_unread":

@@ -7,7 +7,7 @@ from django.http import HttpResponse
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
-from bookmarks.models import Bookmark, BookmarkAsset
+from bookmarks.models import Bookmark, BookmarkAsset, Tag
 from bookmarks.services import assets, tasks
 from bookmarks.tests.helpers import (
     BookmarkFactoryMixin,
@@ -572,6 +572,341 @@ class BookmarkActionViewTestCase(
         self.assertCountEqual(bookmark1.tags.all(), [tag1, tag2])
         self.assertCountEqual(bookmark2.tags.all(), [tag1, tag2])
         self.assertCountEqual(bookmark3.tags.all(), [tag1, tag2])
+
+    def test_bulk_replace_tag(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag, other_tag])
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": [new_tag.name],
+                "bookmark_id": [
+                    str(bookmark1.id),
+                    str(bookmark2.id),
+                    str(bookmark3.id),
+                ],
+            },
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag, other_tag])
+        self.assertEqual(0, Bookmark.objects.filter(tags=old_tag).count())
+
+    def test_bulk_replace_tag_should_only_affect_selected_bookmarks(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": [new_tag.name],
+                "bookmark_id": [str(bookmark1.id), str(bookmark3.id)],
+            },
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag])
+
+    def test_bulk_replace_tag_should_create_new_tag(self):
+        old_tag = self.setup_tag(name="old-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": ["new-project"],
+                "bookmark_id": [
+                    str(bookmark1.id),
+                    str(bookmark2.id),
+                    str(bookmark3.id),
+                ],
+            },
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        new_tag = Tag.objects.get(name="new-project")
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag])
+
+    def test_bulk_replace_tag_should_be_idempotent(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag, new_tag])
+
+        BookmarkToTagRelationShip = Bookmark.tags.through
+
+        for _ in range(2):
+            self.client.post(
+                reverse("linkding:bookmarks.index.action"),
+                {
+                    "bulk_action": ["bulk_replace_tag"],
+                    "bulk_execute": [""],
+                    "bulk_old_tag_string": [old_tag.name],
+                    "bulk_new_tag_string": [new_tag.name],
+                    "bookmark_id": [str(bookmark1.id), str(bookmark2.id)],
+                },
+            )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertEqual(3, BookmarkToTagRelationShip.objects.count())
+
+    def test_bulk_replace_tag_should_fail_if_old_tag_does_not_exist(self):
+        bookmark1 = self.setup_bookmark()
+        bookmark2 = self.setup_bookmark()
+        bookmark3 = self.setup_bookmark()
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": ["old-project"],
+                "bulk_new_tag_string": ["new-project"],
+                "bookmark_id": [
+                    str(bookmark1.id),
+                    str(bookmark2.id),
+                    str(bookmark3.id),
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [])
+        self.assertCountEqual(bookmark2.tags.all(), [])
+        self.assertCountEqual(bookmark3.tags.all(), [])
+
+    def test_bulk_replace_tag_should_fail_if_old_tag_is_owned_by_another_user(self):
+        other_user = User.objects.create_user(
+            "otheruser", "otheruser@example.com", "password123"
+        )
+        old_tag = self.setup_tag(user=other_user, name="old-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": ["new-project"],
+                "bookmark_id": [
+                    str(bookmark1.id),
+                    str(bookmark2.id),
+                    str(bookmark3.id),
+                ],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [old_tag])
+        self.assertEqual(
+            0, Tag.objects.filter(owner=self.get_or_create_test_user()).count()
+        )
+
+    def test_bulk_replace_tag_should_roll_back_if_bookmark_not_owned(self):
+        other_user = User.objects.create_user(
+            "otheruser", "otheruser@example.com", "password123"
+        )
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        inaccessible_bookmark = self.setup_bookmark(user=other_user, tags=[old_tag])
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": [new_tag.name],
+                "bookmark_id": [
+                    str(bookmark1.id),
+                    str(bookmark2.id),
+                    str(inaccessible_bookmark.id),
+                ],
+            },
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        inaccessible_bookmark.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+        self.assertCountEqual(inaccessible_bookmark.tags.all(), [old_tag])
+
+    def test_bulk_replace_tag_should_roll_back_on_write_failure(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag, other_tag])
+
+        BookmarkToTagRelationShip = Bookmark.tags.through
+
+        def failing_bulk_create(*args, **kwargs):
+            raise RuntimeError("Injected write failure")
+
+        with (
+            patch.object(
+                BookmarkToTagRelationShip.objects,
+                "bulk_create",
+                side_effect=failing_bulk_create,
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            self.client.post(
+                reverse("linkding:bookmarks.index.action"),
+                {
+                    "bulk_action": ["bulk_replace_tag"],
+                    "bulk_execute": [""],
+                    "bulk_old_tag_string": [old_tag.name],
+                    "bulk_new_tag_string": [new_tag.name],
+                    "bookmark_id": [
+                        str(bookmark1.id),
+                        str(bookmark2.id),
+                        str(bookmark3.id),
+                    ],
+                },
+            )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag, other_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [old_tag, other_tag])
+        self.assertEqual(6, BookmarkToTagRelationShip.objects.count())
+
+    def test_bulk_replace_tag_should_fail_for_multiple_old_tags(self):
+        tag1 = self.setup_tag(name="tag1")
+        tag2 = self.setup_tag(name="tag2")
+        bookmark1 = self.setup_bookmark(tags=[tag1, tag2])
+        bookmark2 = self.setup_bookmark(tags=[tag1, tag2])
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [f"{tag1.name} {tag2.name}"],
+                "bulk_new_tag_string": ["new-project"],
+                "bookmark_id": [str(bookmark1.id), str(bookmark2.id)],
+            },
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [tag1, tag2])
+        self.assertCountEqual(bookmark2.tags.all(), [tag1, tag2])
+
+    def test_bulk_replace_tag_with_empty_selection_does_nothing(self):
+        old_tag = self.setup_tag(name="old-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        response = self.client.post(
+            reverse("linkding:bookmarks.index.action"),
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": ["new-project"],
+                "bookmark_id": [],
+            },
+        )
+
+        self.assertEqual(response.status_code, 302)
+
+        self.assertBookmarksAreUnmodified([bookmark1, bookmark2, bookmark3])
+
+    def test_bulk_replace_tag_only_affects_visible_bookmarks_with_select_across(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        visible_bookmarks = self.setup_numbered_bookmarks(3, prefix="foo")
+        for bookmark in visible_bookmarks:
+            bookmark.tags.add(old_tag)
+        invisible_bookmarks = self.setup_numbered_bookmarks(3, prefix="bar")
+        for bookmark in invisible_bookmarks:
+            bookmark.tags.add(old_tag)
+
+        self.client.post(
+            reverse("linkding:bookmarks.index.action") + "?q=foo",
+            {
+                "bulk_action": ["bulk_replace_tag"],
+                "bulk_execute": [""],
+                "bulk_select_across": ["on"],
+                "bulk_old_tag_string": [old_tag.name],
+                "bulk_new_tag_string": [new_tag.name],
+            },
+        )
+
+        for bookmark in visible_bookmarks:
+            bookmark.refresh_from_db()
+            self.assertCountEqual(bookmark.tags.all(), [new_tag])
+        for bookmark in invisible_bookmarks:
+            bookmark.refresh_from_db()
+            self.assertCountEqual(bookmark.tags.all(), [old_tag])
 
     def test_bulk_mark_as_read(self):
         bookmark1 = self.setup_bookmark(unread=True)
