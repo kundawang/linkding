@@ -2,7 +2,7 @@ import logging
 
 from django.conf import settings
 from django.http import Http404
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -13,6 +13,7 @@ from bookmarks.api.serializers import (
     BookmarkAssetSerializer,
     BookmarkBundleSerializer,
     BookmarkSerializer,
+    BookmarkUrlAliasSerializer,
     TagSerializer,
     UserProfileSerializer,
 )
@@ -21,10 +22,17 @@ from bookmarks.models import (
     BookmarkAsset,
     BookmarkBundle,
     BookmarkSearch,
+    BookmarkUrlAlias,
     Tag,
     User,
 )
 from bookmarks.services import assets, auto_tagging, bookmarks, bundles, website_loader
+from bookmarks.services.url_aliases import (
+    DuplicateUrlError,
+    create_url_alias,
+    delete_url_alias,
+    update_url_alias,
+)
 from bookmarks.type_defs import HttpRequest
 from bookmarks.views import access
 
@@ -166,6 +174,64 @@ class BookmarkViewSet(
         )
 
 
+class BookmarkUrlAliasViewSet(
+    viewsets.GenericViewSet,
+    mixins.ListModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    mixins.DestroyModelMixin,
+):
+    request: HttpRequest
+    serializer_class = BookmarkUrlAliasSerializer
+
+    def get_queryset(self):
+        # Limit access to aliases of bookmarks owned by the requesting user.
+        # Cache the queryset on the request so repeated calls during one
+        # request resolve the same parent bookmark and alias instances.
+        if not hasattr(self.request, "_url_alias_queryset"):
+            bookmark = access.bookmark_write(
+                self.request, self.kwargs["bookmark_id"]
+            )
+            self.request._url_alias_queryset = BookmarkUrlAlias.objects.filter(
+                bookmark_id=bookmark.id, bookmark__owner=self.request.user
+            ).order_by("date_added", "id")
+        return self.request._url_alias_queryset
+
+    def get_serializer_context(self):
+        return {"user": self.request.user}
+
+    def create(self, request: HttpRequest, bookmark_id):
+        bookmark = access.bookmark_write(request, bookmark_id)
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            alias = create_url_alias(
+                bookmark,
+                serializer.validated_data["url"],
+                serializer.validated_data.get("name", ""),
+            )
+        except DuplicateUrlError as error:
+            return Response(
+                {"url": str(error)}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(
+            self.get_serializer(alias).data, status=status.HTTP_201_CREATED
+        )
+
+    def perform_update(self, serializer):
+        alias = self.get_object()
+        try:
+            updated = update_url_alias(alias, **serializer.validated_data)
+        except DuplicateUrlError as error:
+            raise serializers.ValidationError({"url": str(error)}) from error
+        # The service updates and saves its own instance; reflect that in the
+        # serializer so the response serializes the refreshed data
+        serializer.instance = updated
+
+    def perform_destroy(self, instance):
+        delete_url_alias(instance)
+
+
 class BookmarkAssetViewSet(
     viewsets.GenericViewSet,
     mixins.ListModelMixin,
@@ -302,3 +368,8 @@ bundle_router.register("", BookmarkBundleViewSet, basename="bundle")
 
 bookmark_asset_router = SimpleRouter()
 bookmark_asset_router.register("", BookmarkAssetViewSet, basename="bookmark_asset")
+
+bookmark_url_alias_router = SimpleRouter()
+bookmark_url_alias_router.register(
+    "", BookmarkUrlAliasViewSet, basename="bookmark_url_alias"
+)

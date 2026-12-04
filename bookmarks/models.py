@@ -104,13 +104,19 @@ class Bookmark(models.Model):
 
     @staticmethod
     def query_existing(owner: User, url: str) -> models.QuerySet:
-        # Find existing bookmark by normalized URL, or fall back to exact URL if
-        # normalized URL was not generated for whatever reason
+        # Find existing bookmark by normalized URL. The URL can either be the
+        # bookmark's main URL or one of its additional URLs (aliases). Falls
+        # back to an exact URL match if normalized URLs were not generated.
         normalized_url = normalize_url(url)
         q = Q(owner=owner) & (
-            Q(url_normalized=normalized_url) | Q(url_normalized="", url=url)
+            Q(url_normalized=normalized_url)
+            | Q(url_normalized="", url=url)
+            | Q(
+                url_aliases__url_normalized=normalized_url,
+            )
+            | Q(url_aliases__url_normalized="", url_aliases__url=url)
         )
-        return Bookmark.objects.filter(q)
+        return Bookmark.objects.filter(q).distinct()
 
 
 @receiver(post_delete, sender=Bookmark)
@@ -124,6 +130,58 @@ def bookmark_deleted(sender, instance, **kwargs):
                 logger.error(
                     f"Failed to delete preview image: {filepath}", exc_info=error
                 )
+
+
+class BookmarkUrlAlias(models.Model):
+    # Additional URL for a bookmark, for example a different entry point
+    # (LAN, VPN, public) to the same service. Only the main Bookmark.url is
+    # used for snapshots and scraping; aliases are searchable and must be
+    # unique per user together with main URLs.
+    bookmark = models.ForeignKey(
+        Bookmark, on_delete=models.CASCADE, related_name="url_aliases"
+    )
+    # Redundant owner reference to enforce per-user uniqueness at the database
+    # level, as database unique constraints cannot span relations. It is kept
+    # in sync with bookmark.owner automatically.
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    url = models.CharField(max_length=2048, validators=[BookmarkURLValidator()])
+    url_normalized = models.CharField(max_length=2048, blank=True, db_index=True)
+    name = models.CharField(max_length=512, blank=True)
+    date_added = models.DateTimeField()
+    date_modified = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["owner", "url_normalized"],
+                name="unique_url_alias_per_owner",
+            ),
+        ]
+        indexes = [
+            models.Index(fields=["bookmark", "url_normalized"]),
+        ]
+
+    def save(self, *args, **kwargs):
+        self.url_normalized = normalize_url(self.url)
+        # Keep the redundant owner reference in sync with the bookmark
+        if self.bookmark_id and not self.owner_id:
+            self.owner_id = self.bookmark.owner_id
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        label = f"{self.name}: " if self.name else ""
+        return f"{label}{self.url[:50]}"
+
+    @staticmethod
+    def query_existing(owner: User, url: str) -> models.QuerySet:
+        # Find aliases owned by the given user that match the URL, either by
+        # normalized URL or exact URL
+        normalized_url = normalize_url(url)
+        q = Q(bookmark__owner=owner) & (
+            Q(url_normalized=normalized_url)
+            | Q(url_normalized="", url=url)
+        )
+        return BookmarkUrlAlias.objects.filter(q)
 
 
 class BookmarkAsset(models.Model):

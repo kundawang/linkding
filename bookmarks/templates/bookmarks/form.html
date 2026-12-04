@@ -16,6 +16,18 @@
     </div>
   </div>
   <div class="form-group">
+    {% formlabel form.url_aliases_text "Additional URLs" %}
+    {% formfield form.url_aliases_text rows="3" has_help=True %}
+    {% formhelp form.url_aliases_text %}
+      Optional additional entry points for the same service, one URL per line.
+      Searching for any of these URLs returns this bookmark.
+      Optionally append a label after <code>||</code>, for example
+      <code>https://vpn.example.com || VPN</code>.
+      Snapshots are only created for the main URL above.
+    {% endformhelp %}
+    {{ form.url_aliases_text.errors }}
+  </div>
+  <div class="form-group">
     {% formlabel form.tag_string "Tags" %}
     {% formfield form.tag_string has_help=True %}
     {% formhelp form.tag_string %}

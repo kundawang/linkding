@@ -144,6 +144,12 @@ def _import_batch(
     existing_bookmarks = Bookmark.objects.filter(
         owner=user, url_normalized__in=normalized_batch_urls
     )
+    # Also consider additional URLs (aliases) so that importing an alias does
+    # not create a second bookmark for the same service
+    existing_alias_bookmarks = Bookmark.objects.filter(
+        owner=user, url_aliases__url_normalized__in=normalized_batch_urls
+    )
+    existing_bookmarks = existing_bookmarks.union(existing_alias_bookmarks)
 
     # Create or update bookmarks from parsed Netscape bookmarks
     bookmarks_to_create = []
@@ -165,21 +171,27 @@ def _import_batch(
                 continue
 
             # Lookup existing bookmark by URL, or create new bookmark if there is no bookmark for that URL yet
-            bookmark = next(
-                (
-                    bookmark
-                    for bookmark in existing_bookmarks
-                    if bookmark.url_normalized == netscape_bookmark.href_normalized
-                ),
-                None,
-            )
+            matched_via_alias = False
+            bookmark = None
+            for candidate in existing_bookmarks:
+                if candidate.url_normalized == netscape_bookmark.href_normalized:
+                    bookmark = candidate
+                    break
+                if candidate.url_aliases.filter(
+                    url_normalized=netscape_bookmark.href_normalized
+                ).exists():
+                    bookmark = candidate
+                    matched_via_alias = True
+                    break
             if not bookmark:
                 bookmark = Bookmark(owner=user)
                 is_update = False
             else:
                 is_update = True
             # Copy data from parsed bookmark
-            _copy_bookmark_data(netscape_bookmark, bookmark, options)
+            _copy_bookmark_data(
+                netscape_bookmark, bookmark, options, keep_url=matched_via_alias
+            )
             # Validate bookmark fields, exclude owner to prevent n+1 database query,
             # also there is no specific validation on owner
             bookmark.clean_fields(exclude=["owner"])
@@ -221,6 +233,10 @@ def _import_batch(
     # so we have to reload the inserted bookmarks, and match them to the parsed bookmarks by URL
     existing_bookmarks = Bookmark.objects.filter(
         owner=user, url_normalized__in=normalized_batch_urls
+    ).union(
+        Bookmark.objects.filter(
+            owner=user, url_aliases__url_normalized__in=normalized_batch_urls
+        )
     )
 
     BookmarkToTagRelationShip = Bookmark.tags.through
@@ -234,6 +250,9 @@ def _import_batch(
                 bookmark
                 for bookmark in existing_bookmarks
                 if bookmark.url_normalized == netscape_bookmark.href_normalized
+                or bookmark.url_aliases.filter(
+                    url_normalized=netscape_bookmark.href_normalized
+                ).exists()
             ),
             None,
         )
@@ -256,10 +275,15 @@ def _import_batch(
 
 
 def _copy_bookmark_data(
-    netscape_bookmark: NetscapeBookmark, bookmark: Bookmark, options: ImportOptions
+    netscape_bookmark: NetscapeBookmark,
+    bookmark: Bookmark,
+    options: ImportOptions,
+    keep_url: bool = False,
 ):
-    bookmark.url = netscape_bookmark.href
-    bookmark.url_normalized = netscape_bookmark.href_normalized
+    # When the imported URL matches an alias, the main URL must stay untouched
+    if not keep_url:
+        bookmark.url = netscape_bookmark.href
+        bookmark.url_normalized = netscape_bookmark.href_normalized
     if netscape_bookmark.date_added:
         bookmark.date_added = parse_timestamp(netscape_bookmark.date_added)
     else:

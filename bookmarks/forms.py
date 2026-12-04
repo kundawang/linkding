@@ -15,7 +15,12 @@ from bookmarks.models import (
     sanitize_tag_name,
 )
 from bookmarks.services.bookmarks import create_bookmark, update_bookmark
+from bookmarks.services.url_aliases import (
+    DuplicateUrlError,
+    replace_bookmark_aliases,
+)
 from bookmarks.type_defs import HttpRequest
+from bookmarks.utils import normalize_url
 from bookmarks.validators import BookmarkURLValidator
 from bookmarks.widgets import (
     FormCheckbox,
@@ -32,6 +37,11 @@ class BookmarkForm(forms.ModelForm):
     # Use URLField for URL
     url = forms.CharField(validators=[BookmarkURLValidator()], widget=FormInput)
     tag_string = forms.CharField(required=False, widget=TagAutocomplete)
+    # Additional URLs (aliases), one per line. An optional name can be appended
+    # after a "||" separator, e.g. "https://vpn.example.com || VPN"
+    url_aliases_text = forms.CharField(
+        required=False, widget=FormTextarea, label="Additional URLs"
+    )
     # Do not require title and description as they may be empty
     title = forms.CharField(max_length=512, required=False, widget=FormInput)
     description = forms.CharField(required=False, widget=FormTextarea)
@@ -46,6 +56,7 @@ class BookmarkForm(forms.ModelForm):
         fields = [
             "url",
             "tag_string",
+            "url_aliases_text",
             "title",
             "description",
             "notes",
@@ -70,11 +81,38 @@ class BookmarkForm(forms.ModelForm):
                 "shared": request.user_profile.default_mark_shared,
             }
         if instance is not None and request.method == "GET":
-            initial = {"tag_string": build_tag_string(instance.tag_names, " ")}
+            initial = {
+                "tag_string": build_tag_string(instance.tag_names, " "),
+                "url_aliases_text": self._format_aliases(instance),
+            }
         data = request.POST if request.method == "POST" else None
         super().__init__(
             data, instance=instance, initial=initial, error_class=FormErrorList
         )
+
+    @staticmethod
+    def _format_aliases(bookmark: Bookmark) -> str:
+        lines = []
+        for alias in bookmark.url_aliases.all():
+            if alias.name:
+                lines.append(f"{alias.url} || {alias.name}")
+            else:
+                lines.append(alias.url)
+        return "\n".join(lines)
+
+    @staticmethod
+    def _parse_aliases_text(text: str) -> list[dict]:
+        aliases = []
+        for line in (text or "").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            if "||" in line:
+                url, name = line.split("||", 1)
+                aliases.append({"url": url.strip(), "name": name.strip()})
+            else:
+                aliases.append({"url": line, "name": ""})
+        return aliases
 
     @property
     def is_auto_close(self):
@@ -90,11 +128,73 @@ class BookmarkForm(forms.ModelForm):
 
     def save(self, commit=False):
         tag_string = convert_tag_string(self.data["tag_string"])
+        alias_data = self._parse_aliases_text(
+            self.cleaned_data.get("url_aliases_text", "")
+        )
         bookmark = super().save(commit=False)
         if self.instance.pk:
-            return update_bookmark(bookmark, tag_string, self.request.user)
+            saved_bookmark = update_bookmark(
+                bookmark, tag_string, self.request.user
+            )
         else:
-            return create_bookmark(bookmark, tag_string, self.request.user)
+            saved_bookmark = create_bookmark(
+                bookmark, tag_string, self.request.user
+            )
+        # Persist additional URLs. On create with an existing main URL the
+        # service merges into the existing bookmark; in that case keep its
+        # current aliases instead of overwriting them.
+        is_merge = (
+            not self.instance.pk
+            and Bookmark.query_existing(self.request.user, bookmark.url)
+            .exclude(pk=saved_bookmark.pk)
+            .exists()
+        )
+        if not is_merge:
+            try:
+                replace_bookmark_aliases(saved_bookmark, alias_data)
+            except DuplicateUrlError as error:
+                self.add_error("url_aliases_text", str(error))
+        return saved_bookmark
+
+    def clean_url_aliases_text(self):
+        text = self.cleaned_data.get("url_aliases_text", "")
+        alias_data = self._parse_aliases_text(text)
+        # Nothing to validate if no aliases were submitted; also some tests
+        # construct requests without an authenticated user
+        if not alias_data:
+            return text
+
+        owner = self.instance.owner if self.instance.pk else getattr(
+            self.request, "user", None
+        )
+
+        main_url = self.cleaned_data.get("url") or (
+            self.instance.url if self.instance.pk else ""
+        )
+        seen = set()
+        if main_url:
+            seen.add(normalize_url(main_url))
+
+        for entry in alias_data:
+            normalized = normalize_url(entry["url"])
+            if normalized in seen:
+                raise forms.ValidationError(
+                    f"URL '{entry['url']}' is duplicated within the bookmark."
+                )
+            seen.add(normalized)
+
+            if owner is not None and getattr(owner, "is_authenticated", False):
+                existing = (
+                    Bookmark.query_existing(owner, entry["url"])
+                    .exclude(pk=self.instance.pk if self.instance.pk else None)
+                    .first()
+                )
+                if existing is not None:
+                    raise forms.ValidationError(
+                        f"URL '{entry['url']}' already exists for another bookmark."
+                    )
+
+        return text
 
     def clean_url(self):
         # When creating a bookmark, the service logic prevents duplicate URLs by

@@ -11,6 +11,7 @@ from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
     BookmarkSearch,
+    BookmarkUrlAlias,
     Tag,
     UserProfile,
     parse_tag_string,
@@ -57,14 +58,21 @@ def query_shared_bookmarks(
     return _base_bookmarks_query(user, profile, search).filter(conditions)
 
 
+def _url_search_conditions(term: str) -> Q:
+    # Match the term against both the main URL and additional URLs (aliases)
+    return Q(url__icontains=term) | Exists(
+        BookmarkUrlAlias.objects.filter(bookmark_id=OuterRef("id"), url__icontains=term)
+    )
+
+
 def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -> Q:
     if isinstance(ast_node, TermExpression):
-        # Search across title, description, notes, URL
+        # Search across title, description, notes, URL and additional URLs
         conditions = (
             Q(title__icontains=ast_node.term)
             | Q(description__icontains=ast_node.term)
             | Q(notes__icontains=ast_node.term)
-            | Q(url__icontains=ast_node.term)
+            | _url_search_conditions(ast_node.term)
         )
 
         # In lax mode, also search in tag names
@@ -150,7 +158,7 @@ def _filter_search_query_legacy(
             Q(title__icontains=term)
             | Q(description__icontains=term)
             | Q(notes__icontains=term)
-            | Q(url__icontains=term)
+            | _url_search_conditions(term)
         )
 
         if profile.tag_search == UserProfile.TAG_SEARCH_LAX:
@@ -181,7 +189,7 @@ def _filter_bundle(query_set: QuerySet, bundle: BookmarkBundle) -> QuerySet:
             Q(title__icontains=term)
             | Q(description__icontains=term)
             | Q(notes__icontains=term)
-            | Q(url__icontains=term)
+            | _url_search_conditions(term)
         )
         query_set = query_set.filter(conditions)
 

@@ -73,6 +73,20 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             )
             expectation["website_title"] = None
             expectation["website_description"] = None
+            expectation["url_aliases"] = [
+                {
+                    "id": alias.id,
+                    "url": alias.url,
+                    "name": alias.name,
+                    "date_added": alias.date_added.isoformat().replace("+00:00", "Z"),
+                    "date_modified": alias.date_modified.isoformat().replace(
+                        "+00:00", "Z"
+                    ),
+                }
+                for alias in bookmark.url_aliases.all().order_by(
+                    "date_added", "id"
+                )
+            ]
             expectations.append(expectation)
 
         for data in data_list:

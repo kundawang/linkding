@@ -1,4 +1,11 @@
 # Changelog
+## Unreleased
+
+### What's Changed
+* Add additional URLs (aliases) to bookmarks: multiple entry points for the same service (for example LAN, VPN and public URL) can now be stored on a single bookmark. Searching for any alias URL returns the same bookmark, while the main URL keeps its existing API and snapshot semantics. Aliases are unique per user together with main URLs, and can be managed through the bookmark form and the REST API.
+
+---
+
 
 ## v1.46.2 (18/08/2026)
 

@@ -18,6 +18,14 @@
         {% endif %}
         <span>{{ details.bookmark.url }}</span>
       </a>
+      {% for alias in details.bookmark.url_aliases.all %}
+        <a class="weblink"
+           href="{{ alias.url }}"
+           rel="noopener"
+           target="{{ details.profile.bookmark_link_target }}">
+          <span>{{ alias.name|default:alias.url }}{% if alias.name %} ({{ alias.url }}){% endif %}</span>
+        </a>
+      {% endfor %}
       {% if details.latest_snapshot %}
         <a class="weblink"
            href="{% url 'linkding:assets.read' details.latest_snapshot.id %}"

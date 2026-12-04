@@ -17,6 +17,7 @@ from bookmarks.models import (
     Bookmark,
     BookmarkAsset,
     BookmarkBundle,
+    BookmarkUrlAlias,
     FeedToken,
     Tag,
     Toast,
@@ -216,6 +217,13 @@ class AdminBookmark(admin.ModelAdmin):
         )
 
 
+class AdminBookmarkUrlAlias(admin.ModelAdmin):
+    list_display = ("url", "name", "bookmark", "owner", "date_added")
+    search_fields = ("url", "name", "bookmark__title", "owner__username")
+    list_filter = ("owner__username",)
+    ordering = ("-date_added",)
+
+
 class AdminBookmarkAsset(admin.ModelAdmin):
     @admin.display(description="Display Name")
     def custom_display_name(self, obj):
@@ -335,6 +343,7 @@ class AdminApiToken(admin.ModelAdmin):
 
 linkding_admin_site = LinkdingAdminSite()
 linkding_admin_site.register(Bookmark, AdminBookmark)
+linkding_admin_site.register(BookmarkUrlAlias, AdminBookmarkUrlAlias)
 linkding_admin_site.register(BookmarkAsset, AdminBookmarkAsset)
 linkding_admin_site.register(Tag, AdminTag)
 linkding_admin_site.register(BookmarkBundle, AdminBookmarkBundle)
