@@ -8,7 +8,8 @@ The full path to that folder in the Docker container is `/etc/linkding/data`.
 As described in the installation docs, you should mount the `/etc/linkding/data` folder to a folder on your host system.
 
 The data folder contains the following contents that are relevant for backups:
-- `db.sqlite3` - the SQLite database
+- `db.sqlite3` - the SQLite database that stores bookmarks, tags and settings
+- `tasks.sqlite3` - the SQLite database of the Huey task queue, which stores pending background tasks such as HTML snapshot tasks
 - `assets` - folder that contains HTML snapshots of bookmarks
 - `favicons` - folder that contains downloaded favicons
 - `previews` - folder that contains downloaded preview images
@@ -17,12 +18,20 @@ The following sections explain how to back up the individual contents.
 
 ## Full backup
 
-linkding provides a CLI command to create a full backup of the data folder. This creates a zip file that contains backups of the database, assets, favicons, and preview images.
+linkding provides a CLI command to create a full backup of the data folder. This creates a zip file that contains backups of both SQLite databases, assets, favicons, and preview images.
 
 :::note
 This method assumes that you are using the default SQLite database.
 If you are using a different database, such as Postgres, you'll have to back up the database and other contents of the data folder manually.
 :::
+
+Both databases are copied with the [SQLite online backup API](https://www.sqlite.org/backup.html), so the backup can be created while the application and the background task consumer are still running.
+All committed data, including data that currently resides in the SQLite write-ahead log (WAL), is included in the backup.
+The hot `-wal` and `-shm` files are never copied directly, as they are not usable as standalone database files.
+
+Every file in the archive is recorded in a `backup_manifest.json` manifest, together with its size and SHA-256 checksum.
+The manifest is the last entry written to the archive, so an archive that contains it is a complete backup.
+If a required database is missing or any part of the backup fails, the command exits with an error, removes the incomplete archive and does not replace an existing backup file.
 
 To create a full backup, execute the following command:
 ```shell
@@ -37,11 +46,25 @@ docker cp linkding:/etc/linkding/data/backup.zip backup.zip
 This copies the backup file from the Docker container to the current folder on your host system.
 Now you can move that file to your backup location.
 
-To restore a backup: 
-- Extract the zip file in a folder of your new installation.
-- Rename the extracted folder to `data`.
+To verify a backup without restoring it, execute:
+```shell
+docker exec -it linkding python manage.py verify_backup /etc/linkding/data/backup.zip
+```
+The command verifies the archive structure, every file checksum against the manifest and the integrity of both archived SQLite databases.
+It exits with an error if any verification step fails.
+
+To restore a backup:
+- Use the `restore_backup` command to verify and extract the archive into an empty data folder, for example:
+  ```shell
+  docker exec -it linkding python manage.py restore_backup /etc/linkding/data/backup.zip --data-folder /etc/linkding/data-restore
+  ```
+  Existing files are not overwritten unless you pass `--overwrite`.
+- Alternatively, extract the zip file manually in a folder of your new installation and rename the extracted folder to `data`.
 - When starting the Docker container, mount that folder to `/etc/linkding/data` as explained in the README.
 - Then start the Docker container.
+
+Backups created by older linkding versions do not contain a manifest or the `tasks.sqlite3` database.
+They are still recognized and can be restored, but their contents cannot be checksum-verified and pending background tasks are not included in them.
 
 ## Alternative backup methods
 
