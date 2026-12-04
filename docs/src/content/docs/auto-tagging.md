@@ -56,3 +56,37 @@ When adding a bookmark for a URL like `https://www.reddit.com/r/Music/comments/.
 3. Match the path against the pattern. The path `/r/Music` also matches the nested path `/r/Music/comments/...`.
 4. Match the query string. Since the rule does not specify a query string, it matches all query strings.
 5. The tags `music` and `reddit` will be added to the bookmark.
+
+## AI tag suggestions
+
+URL based rules can only match known domains. For bookmarks whose domain has no rule, linkding can additionally suggest
+tags based on the bookmark title, description and notes, using an AI model. This is a separate, opt-in flow: rule based
+auto tagging continues to work as described above, and its result is never replaced by AI suggestions.
+
+The feature requires the server operator to configure [`LD_AI_TAG_SUGGESTIONS_API_KEY`](/options/#ld_ai_tag_suggestions_api_key).
+Users then enable **AI tag suggestions** in their profile settings. The action only appears in the bulk edit bar when
+the feature is available and enabled.
+
+### How it works
+
+1. Select bookmarks in the bookmark list and choose **Suggest tags with AI** in the bulk edit bar.
+2. linkding sends only the title, description and notes of the selected bookmarks to the configured model. The bookmark
+   URL, ids and owner information are not part of the prompt. The list of existing tag names for the current user is sent
+   as well, so the model can only pick from that vocabulary.
+3. The model returns candidate tags with a short reason for each suggestion. linkding discards candidates that are not
+   existing tags of the user, duplicates, tags the bookmark already has, and invalid tag names before showing anything.
+4. A preview lists the candidates per bookmark. Nothing has been saved at this point.
+5. The user can uncheck candidates and confirm. Only confirmed tags are added. Existing tags, including those added by
+   URL based auto tagging rules, are kept.
+
+### Failure handling
+
+If the model request fails, or the model quota is reached, the request is reported to the user and **nothing is changed**.
+Bookmarks keep their existing tags, including tags from auto tagging rules. The same applies when the feature is not
+configured or not enabled for the profile.
+
+### Data handling
+
+Only the text fields mentioned above are sent to the model, and only for the current user's own bookmarks. Bookmarks of
+other users are never included in a suggestion request, and the confirmed selections are re-validated against the
+current user's tags and bookmarks before they are written. Deleted bookmarks are skipped.

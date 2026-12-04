@@ -23,6 +23,7 @@
     {% endif %}
     <option value="bulk_refresh">Refresh from website</option>
     {% if bookmark_list.snapshot_feature_enabled %}<option value="bulk_snapshot">Create HTML snapshot</option>{% endif %}
+    {% if bookmark_list.ai_tag_suggestions_enabled %}<option value="bulk_suggest_tags">Suggest tags with AI</option>{% endif %}
   </select>
   <ld-tag-autocomplete input-name="bulk_tag_string"
                        input-placeholder="Tag names..."

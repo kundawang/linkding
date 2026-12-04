@@ -356,3 +356,45 @@ Example: `LD_SINGLEFILE_OPTIONS=--user-agent="Mozilla/5.0 (Macintosh; Intel Mac 
 Values: `true` or `false` | Default =  `false`
 
 Set uWSGI [disable-logging](https://uwsgi-docs.readthedocs.io/en/latest/Options.html#disable-logging) parameter to disable request logs, except for requests with a client (4xx) or server (5xx) error response.
+
+### `LD_AI_TAG_SUGGESTIONS_API_KEY`
+
+Values: `String` | Default = None
+
+Enables AI tag suggestions and sets the Anthropic API key that is used to call the model.
+The key is only used by the server and is never exposed to users or returned by the API.
+When this option is not set, AI tag suggestions are disabled and the respective setting is hidden in the user profile.
+
+See [AI tag suggestions](/auto-tagging/#ai-tag-suggestions) for how the feature works and what is sent to the model.
+
+### `LD_AI_TAG_SUGGESTIONS_MODEL`
+
+Values: `String` | Default = `claude-opus-5-5`
+
+The Anthropic model that is used to suggest tags.
+
+### `LD_AI_TAG_SUGGESTIONS_MAX_BOOKMARKS`
+
+Values: `Integer` | Default = `200`
+
+The maximum number of bookmarks that are sent to the model in one suggestion run.
+When a larger selection is confirmed, only this many bookmarks are processed and the preview informs the user about it.
+
+### `LD_AI_TAG_SUGGESTIONS_MAX_TEXT_CHARS`
+
+Values: `Integer` | Default = `500`
+
+The maximum number of characters per bookmark text field (title, description, notes) that is sent to the model.
+Longer values are truncated.
+
+### `LD_AI_TAG_SUGGESTIONS_BATCH_SIZE`
+
+Values: `Integer` | Default = `20`
+
+The number of bookmarks that are sent to the model in a single request.
+
+### `LD_AI_TAG_SUGGESTIONS_TIMEOUT_SEC`
+
+Values: `Float` as seconds | Default = `60`
+
+The request timeout for calls to the model.

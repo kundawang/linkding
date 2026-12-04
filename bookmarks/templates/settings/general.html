@@ -148,6 +148,20 @@
 reddit.com/r/Music music reddit</pre>
           {% endformhelp %}
         </div>
+        {% if has_ai_tag_suggestions %}
+          <div class="form-group">
+            {% formfield form.enable_ai_tag_suggestions label="Enable AI tag suggestions" has_help=True %}
+            {% formhelp form.enable_ai_tag_suggestions %}
+              Enables an action that suggests tags for selected bookmarks based on their title, description and notes.
+              Only tags that already exist in your account are suggested. Suggestions are shown in a preview first,
+              and tags are only added after you confirm them.
+              If the model is unavailable or the quota is reached, nothing is changed and existing tags, including tags
+              added by auto tagging rules, are kept.
+              To use this feature, the server operator must configure the
+              <code>LD_AI_TAG_SUGGESTIONS_API_KEY</code> option.
+            {% endformhelp %}
+          </div>
+        {% endif %}
         <div class="form-group">
           {% formfield form.enable_favicons label="Enable Favicons" has_help=True %}
           {% formhelp form.enable_favicons %}

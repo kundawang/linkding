@@ -345,3 +345,23 @@ LD_SNAPSHOT_PDF_MAX_SIZE = int(os.getenv("LD_SNAPSHOT_PDF_MAX_SIZE", 15728640)) 
 # it turns out to be useful in the future.
 LD_MONOLITH_PATH = os.getenv("LD_MONOLITH_PATH", "monolith")
 LD_MONOLITH_OPTIONS = os.getenv("LD_MONOLITH_OPTIONS", "-a -v -s")
+
+# AI tag suggestions
+# Only enabled when an API key is configured. The key itself is never exposed
+# to users, it is only used by the server to suggest tags for bookmarks.
+LD_AI_TAG_SUGGESTIONS_API_KEY = os.getenv("LD_AI_TAG_SUGGESTIONS_API_KEY", "")
+LD_AI_TAG_SUGGESTIONS_MODEL = os.getenv(
+    "LD_AI_TAG_SUGGESTIONS_MODEL", "claude-opus-5-5"
+)
+LD_AI_TAG_SUGGESTIONS_MAX_BOOKMARKS = int(
+    os.getenv("LD_AI_TAG_SUGGESTIONS_MAX_BOOKMARKS", 200)
+)
+LD_AI_TAG_SUGGESTIONS_MAX_TEXT_CHARS = int(
+    os.getenv("LD_AI_TAG_SUGGESTIONS_MAX_TEXT_CHARS", 500)
+)
+LD_AI_TAG_SUGGESTIONS_BATCH_SIZE = int(
+    os.getenv("LD_AI_TAG_SUGGESTIONS_BATCH_SIZE", 20)
+)
+LD_AI_TAG_SUGGESTIONS_TIMEOUT_SEC = float(
+    os.getenv("LD_AI_TAG_SUGGESTIONS_TIMEOUT_SEC", 60)
+)

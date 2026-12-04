@@ -20,7 +20,7 @@ from bookmarks.models import (
     FeedToken,
     GlobalSettings,
 )
-from bookmarks.services import exporter, importer, tasks
+from bookmarks.services import ai_tag_suggestions, exporter, importer, tasks
 from bookmarks.type_defs import HttpRequest
 from bookmarks.utils import app_version
 from bookmarks.views import access
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 def general(request: HttpRequest, status=200, context_overrides=None):
     enable_refresh_favicons = django_settings.LD_ENABLE_REFRESH_FAVICONS
     has_snapshot_support = django_settings.LD_ENABLE_SNAPSHOTS
+    has_ai_tag_suggestions = ai_tag_suggestions.is_available()
     success_message = _find_message_with_tag(
         messages.get_messages(request), "settings_success_message"
     )
@@ -56,6 +57,7 @@ def general(request: HttpRequest, status=200, context_overrides=None):
             "global_settings_form": global_settings_form,
             "enable_refresh_favicons": enable_refresh_favicons,
             "has_snapshot_support": has_snapshot_support,
+            "has_ai_tag_suggestions": has_ai_tag_suggestions,
             "success_message": success_message,
             "error_message": error_message,
             "version_info": version_info,

@@ -17,8 +17,8 @@ from bookmarks.models import (
     Bookmark,
     BookmarkSearch,
 )
+from bookmarks.services import ai_tag_suggestions, tasks
 from bookmarks.services import assets as asset_actions
-from bookmarks.services import tasks
 from bookmarks.services.bookmarks import (
     archive_bookmark,
     archive_bookmarks,
@@ -358,6 +358,38 @@ def shared_action(request: HttpRequest):
     return utils.redirect_with_query(request, reverse("linkding:bookmarks.shared"))
 
 
+def bulk_suggest_tags(request: HttpRequest, bookmark_ids):
+    """
+    Hand the selection to the AI tag suggestion preview.
+
+    Nothing is written until the user confirms in the preview. The selection is
+    stored in the session instead of the URL, because hundreds of bookmark ids
+    do not fit into a query string. The ids are capped to the configured maximum,
+    since no more bookmarks can be sent to the model in one run anyway.
+    """
+    max_bookmarks = settings.LD_AI_TAG_SUGGESTIONS_MAX_BOOKMARKS
+    sanitized_ids = []
+    for bookmark_id in bookmark_ids:
+        try:
+            sanitized_ids.append(int(bookmark_id))
+        except (TypeError, ValueError):
+            continue
+    total = len(sanitized_ids)
+    capped_ids = sanitized_ids[:max_bookmarks]
+
+    return_url = get_safe_return_url(
+        request.GET.get("return_url"), reverse("linkding:bookmarks.index")
+    )
+    request.session[ai_tag_suggestions.SELECTION_SESSION_KEY] = {
+        "bookmark_ids": capped_ids,
+        "requested": total,
+    }
+
+    preview_url = reverse("linkding:bookmarks.ai_tags.preview")
+    query_params = urllib.parse.urlencode({"return_url": return_url})
+    return HttpResponseRedirect(f"{preview_url}?{query_params}")
+
+
 def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
     # Single bookmark actions
     if "archive" in request.POST:
@@ -420,6 +452,8 @@ def handle_action(request: HttpRequest, query: QuerySet[Bookmark] = None):
             return refresh_bookmarks_metadata(bookmark_ids, request.user)
         if bulk_action == "bulk_snapshot":
             return create_html_snapshots(bookmark_ids, request.user)
+        if bulk_action == "bulk_suggest_tags":
+            return bulk_suggest_tags(request, bookmark_ids)
 
 
 @login_required

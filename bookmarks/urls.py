@@ -12,6 +12,8 @@ from bookmarks.views import bundles as bundles_views
 from bookmarks.views import settings as settings_views
 from bookmarks.views import tags as tags_views
 from bookmarks.views import toasts as toasts_views
+from bookmarks.views.ai_tag_suggestions import apply as ai_tags_apply_view
+from bookmarks.views.ai_tag_suggestions import preview as ai_tags_preview_view
 from bookmarks.views.custom_css import custom_css as custom_css_view
 from bookmarks.views.health import health as health_view
 from bookmarks.views.manifest import manifest as manifest_view
@@ -40,6 +42,16 @@ urlpatterns = [
     ),
     path("bookmarks/new", bookmarks_views.new, name="bookmarks.new"),
     path("bookmarks/close", bookmarks_views.close, name="bookmarks.close"),
+    path(
+        "bookmarks/ai-tags/preview",
+        ai_tags_preview_view,
+        name="bookmarks.ai_tags.preview",
+    ),
+    path(
+        "bookmarks/ai-tags/apply",
+        ai_tags_apply_view,
+        name="bookmarks.ai_tags.apply",
+    ),
     path(
         "bookmarks/<int:bookmark_id>/edit", bookmarks_views.edit, name="bookmarks.edit"
     ),

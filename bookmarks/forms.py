@@ -332,6 +332,7 @@ class UserProfileForm(forms.ModelForm):
             "default_mark_shared",
             "custom_css",
             "auto_tagging_rules",
+            "enable_ai_tag_suggestions",
             "items_per_page",
             "sticky_pagination",
             "collapse_side_panel",
@@ -367,6 +368,7 @@ class UserProfileForm(forms.ModelForm):
             "enable_automatic_html_snapshots": FormCheckbox,
             "default_mark_unread": FormCheckbox,
             "default_mark_shared": FormCheckbox,
+            "enable_ai_tag_suggestions": FormCheckbox,
         }
 
 

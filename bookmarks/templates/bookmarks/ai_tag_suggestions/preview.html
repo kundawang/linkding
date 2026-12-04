@@ -1,0 +1,80 @@
+{% extends 'shared/layout.html' %}
+{% load static shared %}
+{% block head %}
+  {% with page_title="AI tag suggestions - Linkding" %}{{ block.super }}{% endwith %}
+{% endblock %}
+{% block content %}
+  <main class="ai-tag-suggestions-page" aria-labelledby="main-heading">
+    <div class="section-header">
+      <h1 id="main-heading">AI tag suggestions</h1>
+    </div>
+    <p>
+      These tag suggestions were generated from the title, description and notes
+      of the selected bookmarks. Only tags that already exist in your account
+      are suggested. Nothing has been saved yet &mdash; review the selection and
+      confirm to add the tags.
+    </p>
+    {% if result.truncated %}
+      <div class="toast toast-warning mb-4">
+        Only the first {{ result.suggestions|length }} of {{ result.total_requested }} selected bookmarks were sent to the model.
+        Please run the action again for the remaining bookmarks.
+      </div>
+    {% endif %}
+    <form action="{{ apply_url }}"
+          method="post"
+          data-turbo="false">
+      {% csrf_token %}
+      <input type="hidden" name="return_url" value="{{ return_url }}">
+      <ul class="ai-tag-suggestion-list" role="list">
+        {% for suggestion in result.suggestions %}
+          <li data-bookmark-id="{{ suggestion.bookmark.id }}">
+            <div class="title">
+              {% if suggestion.bookmark.title %}
+                {{ suggestion.bookmark.title }}
+              {% else %}
+                Bookmark {{ suggestion.bookmark.id }}
+              {% endif %}
+              {% if suggestion.bookmark.tag_names %}
+                <span class="tags">
+                  Current tags:
+                  {% for name in suggestion.bookmark.tag_names %}<span class="tag">{{ name }}</span>{% endfor %}
+                </span>
+              {% endif %}
+            </div>
+            {% if suggestion.candidates %}
+              {% for candidate in suggestion.candidates %}
+                <label class="form-checkbox ai-tag-candidate">
+                  <input type="checkbox"
+                         name="tags_{{ suggestion.bookmark.id }}"
+                         value="{{ candidate.name }}"
+                         checked>
+                  <i class="form-icon"></i>
+                  <span class="tag-name">{{ candidate.name }}</span>
+                  <span class="reason">{{ candidate.reason }}</span>
+                </label>
+              {% endfor %}
+            {% else %}
+              <div class="form-input-hint">No tags suggested.</div>
+            {% endif %}
+            {% if suggestion.skipped %}
+              <details>
+                <summary>Ignored {{ suggestion.skipped|length }} suggestion(s)</summary>
+                <ul>
+                  {% for skipped in suggestion.skipped %}
+                    <li>{{ skipped.name }} &mdash; {{ skipped.reason }}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+            {% endif %}
+          </li>
+        {% empty %}
+          <li>No suggestions were generated.</li>
+        {% endfor %}
+      </ul>
+      <div class="form-group d-flex justify-between mt-4">
+        <input type="submit" value="Add selected tags" class="btn btn-primary btn-wide">
+        <a href="{{ return_url }}" class="btn">Cancel</a>
+      </div>
+    </form>
+  </main>
+{% endblock %}

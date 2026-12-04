@@ -1,0 +1,129 @@
+{
+  "_comment": "Recorded model responses used by test_ai_tag_suggestions.py. Do not edit without re-recording the scenario.",
+  "scenarios": {
+    "two_users": {
+      "description": "Two users with distinct bookmarks and tag vocabularies.",
+      "alice": {
+        "bookmarks": [
+          {
+            "ref": "alice-1",
+            "title": "Introduction to Python asyncio",
+            "description": "A guide about async/await and event loops",
+            "notes": ""
+          },
+          {
+            "ref": "alice-2",
+            "title": "Django ORM performance tips",
+            "description": "Prefetching related objects and avoiding N+1 queries",
+            "notes": "Read before refactoring the bookmark list"
+          }
+        ],
+        "existing_tags": ["python", "django", "performance"],
+        "response": {
+          "suggestions": [
+            {
+              "ref": "b1",
+              "tags": [
+                {
+                  "name": "python",
+                  "reason": "The bookmark is about Python asyncio."
+                }
+              ]
+            },
+            {
+              "ref": "b2",
+              "tags": [
+                {
+                  "name": "django",
+                  "reason": "The bookmark covers Django ORM tips."
+                },
+                {
+                  "name": "performance",
+                  "reason": "Prefetching and N+1 avoidance are performance topics."
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "bob": {
+        "bookmarks": [
+          {
+            "ref": "bob-1",
+            "title": "Sourdough starter guide",
+            "description": "Flour, water and patience",
+            "notes": ""
+          }
+        ],
+        "existing_tags": ["baking", "recipes"],
+        "response": {
+          "suggestions": [
+            {
+              "ref": "b1",
+              "tags": [
+                {
+                  "name": "baking",
+                  "reason": "Sourdough is a baking topic."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    "untrusted_tags": {
+      "description": "Model output contains an invented tag, a duplicate, an already applied tag and an over-long name.",
+      "bookmarks": [
+        {
+          "ref": "untrusted-1",
+          "title": "Rust ownership explained",
+          "description": "Borrowing, lifetimes and memory safety",
+          "notes": ""
+        }
+      ],
+      "existing_tags": ["rust", "memory-safety"],
+      "response": {
+        "suggestions": [
+          {
+            "ref": "b1",
+            "tags": [
+              {
+                "name": "rust",
+                "reason": "The bookmark is about Rust."
+              },
+              {
+                "name": "Rust",
+                "reason": "Duplicate of the same tag with different casing."
+              },
+              {
+                "name": "memory-safety",
+                "reason": "The bookmark discusses memory safety."
+              },
+              {
+                "name": "compilers",
+                "reason": "Invented tag that is not in the existing tag list."
+              },
+              {
+                "name": "a-very-long-invented-tag-name-that-does-not-exist-anywhere-in-the-account",
+                "reason": "Invented tag with an invalid length."
+              }
+            ]
+          }
+        ]
+      },
+      "expected_candidates": ["memory-safety"],
+      "expected_skipped_reasons": [
+        "duplicate suggestion",
+        "already tagged",
+        "unknown tag",
+        "invalid tag name"
+      ]
+    },
+    "empty_text": {
+      "description": "Bookmark with no allowed text must not be sent to the model.",
+      "bookmarks": [],
+      "existing_tags": ["python"],
+      "response": {"suggestions": []}
+    }
+  }
+}
