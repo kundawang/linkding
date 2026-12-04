@@ -25,6 +25,7 @@ class BookmarkListSerializer(ListSerializer):
     def to_representation(self, data):
         # Prefetch nested relations to avoid n+1 queries
         prefetch_related_objects(data, "tags")
+        prefetch_related_objects(data, "health_check")
 
         return super().to_representation(data)
 
@@ -82,6 +83,9 @@ class BookmarkSerializer(serializers.ModelSerializer):
             "date_modified",
             "website_title",
             "website_description",
+            "health_check_status",
+            "health_check_detail",
+            "health_check_checked_at",
         ]
         read_only_fields = [
             "web_archive_snapshot_url",
@@ -90,6 +94,9 @@ class BookmarkSerializer(serializers.ModelSerializer):
             "tag_names",
             "website_title",
             "website_description",
+            "health_check_status",
+            "health_check_detail",
+            "health_check_checked_at",
         ]
         list_serializer_class = BookmarkListSerializer
 
@@ -99,6 +106,10 @@ class BookmarkSerializer(serializers.ModelSerializer):
     favicon_url = serializers.SerializerMethodField()
     preview_image_url = serializers.SerializerMethodField()
     web_archive_snapshot_url = serializers.SerializerMethodField()
+    # Latest manual link health check result, None when the bookmark was never checked
+    health_check_status = serializers.SerializerMethodField()
+    health_check_detail = serializers.SerializerMethodField()
+    health_check_checked_at = serializers.SerializerMethodField()
     # Add dummy website title and description fields for backwards compatibility but keep them empty
     website_title = EmtpyField()
     website_description = EmtpyField()
@@ -127,6 +138,24 @@ class BookmarkSerializer(serializers.ModelSerializer):
             return obj.web_archive_snapshot_url
 
         return generate_fallback_webarchive_url(obj.url, obj.date_added)
+
+    def _get_health_check(self, obj: Bookmark):
+        try:
+            return obj.health_check
+        except Bookmark.health_check.RelatedObjectDoesNotExist:
+            return None
+
+    def get_health_check_status(self, obj: Bookmark):
+        health_check = self._get_health_check(obj)
+        return health_check.status if health_check else None
+
+    def get_health_check_detail(self, obj: Bookmark):
+        health_check = self._get_health_check(obj)
+        return health_check.detail if health_check else None
+
+    def get_health_check_checked_at(self, obj: Bookmark):
+        health_check = self._get_health_check(obj)
+        return health_check.checked_at if health_check else None
 
     def create(self, validated_data):
         tag_names = validated_data.pop("tag_names", [])

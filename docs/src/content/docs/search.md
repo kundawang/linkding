@@ -66,6 +66,28 @@ history rome not (#article or #book)
 ```
 Search bookmarks that contain both "history" and "rome", but are not tagged with either "article" or "book".
 
+## Link health checks
+
+You can manually check whether bookmarked URLs are still reachable from the settings page.
+Each background batch checks a bounded number of bookmarks, using one rate-limited request per bookmark.
+Requests follow the same security policy as other server-side requests, so a URL (or a redirect target) that points to a non-public address is refused instead of being requested.
+
+The latest check result is stored per bookmark with a timestamp and an explainable status.
+The following search keywords allow filtering bookmarks by their check result:
+
+| Keyword               | Matches                                                                                              |
+|-----------------------|------------------------------------------------------------------------------------------------------|
+| `!status:dead`        | Permanently failed links, i.e. the server responded with an error status such as `404`               |
+| `!status:failure`     | Alias for `!status:dead`                                                                             |
+| `!status:ok`          | Links that responded successfully                                                                    |
+| `!status:temporary`   | Links that returned `429` or `503`; these are not considered dead                                    |
+| `!status:unreachable` | Links that timed out or could not be connected to; these may come back and are not considered dead   |
+| `!status:blocked`     | Links whose request was refused by the security policy, for example a redirect to a private network  |
+| `!unchecked`          | Bookmarks that have never been checked                                                               |
+
+Only error status responses are treated as permanently dead links.
+Timeouts, temporary `429`/`503` responses and blocked requests are intentionally excluded from `!status:dead`.
+
 ## Legacy Search
 
 A new search engine that supports the above expressions was introduced in linkding v1.44.0.

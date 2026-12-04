@@ -73,6 +73,9 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             )
             expectation["website_title"] = None
             expectation["website_description"] = None
+            expectation["health_check_status"] = None
+            expectation["health_check_detail"] = None
+            expectation["health_check_checked_at"] = None
             expectations.append(expectation)
 
         for data in data_list:
@@ -1409,3 +1412,44 @@ class BookmarksApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
             format="multipart",
             expected_status_code=status.HTTP_403_FORBIDDEN,
         )
+
+
+class BookmarksApiHealthCheckTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
+    def test_list_includes_health_check_fields(self):
+        self.authenticate()
+        bookmark = self.setup_bookmark()
+        from bookmarks.models import BookmarkHealthCheck
+
+        checked_at = timezone.now()
+        BookmarkHealthCheck.objects.create(
+            bookmark=bookmark,
+            status=BookmarkHealthCheck.STATUS_ERROR,
+            detail="HTTP 404: the server reported an error",
+            http_status_code=404,
+            checked_at=checked_at,
+        )
+
+        response = self.get(
+            reverse("linkding:bookmark-list"), expected_status_code=status.HTTP_200_OK
+        )
+        result = response.data["results"][0]
+
+        self.assertEqual("error", result["health_check_status"])
+        self.assertEqual(
+            "HTTP 404: the server reported an error",
+            result["health_check_detail"],
+        )
+        self.assertIsNotNone(result["health_check_checked_at"])
+
+    def test_list_returns_null_health_check_fields_when_never_checked(self):
+        self.authenticate()
+        self.setup_bookmark()
+
+        response = self.get(
+            reverse("linkding:bookmark-list"), expected_status_code=status.HTTP_200_OK
+        )
+        result = response.data["results"][0]
+
+        self.assertIsNone(result["health_check_status"])
+        self.assertIsNone(result["health_check_detail"])
+        self.assertIsNone(result["health_check_checked_at"])

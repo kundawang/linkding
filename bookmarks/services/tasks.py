@@ -11,7 +11,12 @@ from huey.exceptions import TaskLockedException
 from waybackpy.exceptions import TooManyRequestsError, WaybackError
 
 from bookmarks.models import Bookmark, BookmarkAsset, UserProfile
-from bookmarks.services import assets, favicon_loader, preview_image_loader
+from bookmarks.services import (
+    assets,
+    favicon_loader,
+    health_checks,
+    preview_image_loader,
+)
 from bookmarks.services.website_loader import DEFAULT_USER_AGENT, load_website_metadata
 
 logger = logging.getLogger(__name__)
@@ -381,3 +386,65 @@ def create_missing_html_snapshots(user: User) -> int:
     create_html_snapshots(list(bookmarks_without_snapshots))
 
     return bookmarks_without_snapshots.count()
+
+
+# Each user gets their own lock, so two batches of the same user never run
+# concurrently (which would hammer target sites with duplicate requests), while
+# batches of different users can still run in parallel.
+def _health_check_lock(user_id: int):
+    return huey.lock_task(f"health-checks-lock-{user_id}")
+
+
+def is_health_check_feature_active() -> bool:
+    return not settings.LD_DISABLE_BACKGROUND_TASKS
+
+
+def schedule_health_checks(user: User) -> bool:
+    """
+    Schedules a bounded health check batch for the user's bookmarks. Returns
+    False when background tasks are disabled or a batch for the user is already
+    queued or running, in which case no additional task is enqueued.
+    """
+    if not is_health_check_feature_active():
+        return False
+
+    lock = _health_check_lock(user.id)
+    if lock.is_locked():
+        logger.info(f"Health check batch already running for user {user.id}, skipping")
+        return False
+
+    _run_health_checks_task(user.id)
+    return True
+
+
+@huey.task()
+def _run_health_checks_task(user_id: int):
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        return
+
+    lock = _health_check_lock(user_id)
+    try:
+        with lock:
+            bookmarks = health_checks.get_batch_bookmarks(
+                user, settings.LD_HEALTH_CHECK_BATCH_SIZE
+            )
+            if not bookmarks:
+                return
+            logger.info(
+                f"Running health check batch for user {user_id} with "
+                f"{len(bookmarks)} bookmarks"
+            )
+            checked = health_checks.run_health_check_batch(
+                user, bookmarks, settings.LD_HEALTH_CHECK_REQUEST_DELAY
+            )
+            logger.info(
+                f"Health check batch for user {user_id} finished, "
+                f"checked {checked}/{len(bookmarks)} bookmarks"
+            )
+    except TaskLockedException:
+        # Another batch for the same user is already running. It picks up
+        # further bookmarks on its next iteration or when the user starts
+        # another batch, so simply drop this task.
+        logger.info(f"Health check batch for user {user_id} dropped, lock is held")

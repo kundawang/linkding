@@ -29,9 +29,9 @@ the options documentation for details.
 
 Limitations:
 
-- If an HTTP proxy is configured through environment variables, requests
-  bypass the guarded connection classes and connect to the proxy instead,
-  which circumvents the protection.
+- HTTP proxies configured through environment variables are ignored, since a
+  proxied connection would not pass through the guarded connection classes and
+  would circumvent the protection. Requests are always made directly.
 - Subprocesses, such as single-file for HTML snapshots, use their own network
   stack and are not covered.
 """
@@ -287,11 +287,24 @@ def request(method: str, url: str, **kwargs) -> requests.Response:
     # Use a new session per request, as background tasks run in multiple
     # threads and sessions are not guaranteed to be thread-safe
     session = requests.Session()
+    # Ignore proxy and .netrc configuration from environment variables. A
+    # proxied request connects to the proxy through a plain connection class
+    # instead of the guarded ones, which would circumvent the SSRF protection.
+    # Passing empty proxies is not sufficient, as requests re-resolves proxies
+    # from the environment on redirects whose target matches NO_PROXY. A
+    # custom certificate bundle can still be passed explicitly via verify=.
+    session.trust_env = False
     adapter = GuardedHTTPAdapter()
     session.mount("http://", adapter)
     session.mount("https://", adapter)
+    # Disable keep-alive. A pooled connection is returned without running
+    # _new_conn again, which would skip the address guard. Forcing connections
+    # to close ensures that every request, including every redirect hop, opens
+    # a fresh connection through the guarded connection class.
+    headers = kwargs.pop("headers", None) or {}
+    headers = {**headers, "Connection": "close"}
     try:
-        return session.request(method, url, **kwargs)
+        return session.request(method, url, headers=headers, **kwargs)
     except _BlockedAddress as error:
         blocked_error = BlockedAddressError(error.host, error.address)
         logger.warning(f"Blocked request to {url}: {blocked_error}")

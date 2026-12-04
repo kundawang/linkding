@@ -350,6 +350,15 @@ LD_SINGLEFILE_OPTIONS = os.getenv("LD_SINGLEFILE_OPTIONS", "")
 LD_SINGLEFILE_TIMEOUT_SEC = float(os.getenv("LD_SINGLEFILE_TIMEOUT_SEC", 120))
 LD_SNAPSHOT_PDF_MAX_SIZE = int(os.getenv("LD_SNAPSHOT_PDF_MAX_SIZE", 15728640))  # 15MB
 
+# Link health check settings. Health checks are started manually by users and
+# run in the background, see bookmarks.services.health_checks
+# Maximum number of bookmarks checked in one batch
+LD_HEALTH_CHECK_BATCH_SIZE = int(os.getenv("LD_HEALTH_CHECK_BATCH_SIZE", 100))
+# Seconds to wait between individual requests within a batch
+LD_HEALTH_CHECK_REQUEST_DELAY = float(os.getenv("LD_HEALTH_CHECK_REQUEST_DELAY", 0.5))
+# Per-request timeout (connect and read) in seconds
+LD_HEALTH_CHECK_TIMEOUT = float(os.getenv("LD_HEALTH_CHECK_TIMEOUT", 10))
+
 # Monolith isn't used at the moment, as the local snapshot implementation
 # switched to single-file after the prototype. Keeping this around in case
 # it turns out to be useful in the future.

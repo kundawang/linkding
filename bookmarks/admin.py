@@ -17,6 +17,7 @@ from bookmarks.models import (
     Bookmark,
     BookmarkAsset,
     BookmarkBundle,
+    BookmarkHealthCheck,
     FeedToken,
     Tag,
     Toast,
@@ -290,6 +291,28 @@ class AdminBookmarkBundle(admin.ModelAdmin):
     list_filter = ("owner__username",)
 
 
+class AdminBookmarkHealthCheck(admin.ModelAdmin):
+    list_display = (
+        "bookmark",
+        "status",
+        "http_status_code",
+        "checked_at",
+    )
+    search_fields = ("bookmark__url", "bookmark__title", "detail")
+    list_filter = ("status", "bookmark__owner__username")
+    readonly_fields = (
+        "bookmark",
+        "status",
+        "detail",
+        "http_status_code",
+        "checked_at",
+    )
+
+    def has_add_permission(self, request):
+        # Results are created by the health check background tasks only
+        return False
+
+
 class AdminUserProfileInline(admin.StackedInline):
     model = UserProfile
     can_delete = False
@@ -336,6 +359,7 @@ class AdminApiToken(admin.ModelAdmin):
 linkding_admin_site = LinkdingAdminSite()
 linkding_admin_site.register(Bookmark, AdminBookmark)
 linkding_admin_site.register(BookmarkAsset, AdminBookmarkAsset)
+linkding_admin_site.register(BookmarkHealthCheck, AdminBookmarkHealthCheck)
 linkding_admin_site.register(Tag, AdminTag)
 linkding_admin_site.register(BookmarkBundle, AdminBookmarkBundle)
 linkding_admin_site.register(User, AdminCustomUser)

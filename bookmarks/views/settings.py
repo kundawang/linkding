@@ -56,6 +56,7 @@ def general(request: HttpRequest, status=200, context_overrides=None):
             "global_settings_form": global_settings_form,
             "enable_refresh_favicons": enable_refresh_favicons,
             "has_snapshot_support": has_snapshot_support,
+            "settings_health_check_batch_size": django_settings.LD_HEALTH_CHECK_BATCH_SIZE,
             "success_message": success_message,
             "error_message": error_message,
             "version_info": version_info,
@@ -93,6 +94,22 @@ def update(request: HttpRequest):
             else:
                 messages.success(
                     request, "No missing snapshots found.", "settings_success_message"
+                )
+        if "check_health" in request.POST:
+            if tasks.schedule_health_checks(request.user):
+                batch_size = django_settings.LD_HEALTH_CHECK_BATCH_SIZE
+                messages.success(
+                    request,
+                    f"Health check started for up to {batch_size} bookmarks. "
+                    "This runs in the background and may take a while...",
+                    "settings_success_message",
+                )
+            else:
+                messages.warning(
+                    request,
+                    "A health check is already running, or background tasks "
+                    "are disabled. No new batch was started.",
+                    "settings_error_message",
                 )
 
     return HttpResponseRedirect(reverse("linkding:settings.general"))

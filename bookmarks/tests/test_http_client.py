@@ -400,6 +400,28 @@ class GuardedRequestsTestCase(LocalServerTestCase):
         self.assertEqual(ipaddress.ip_address("127.0.0.1"), context.exception.address)
         self.assertEqual(["/redirect-to/" + target], self.server.requests)
 
+    @override_settings(LD_ALLOWED_INTERNAL_HOSTS="localhost")
+    def test_ignores_proxy_environment_on_redirect_to_non_public_address(self):
+        # A configured HTTP proxy must not circumvent the guard. The proxy
+        # points at an unused port, so following it would fail differently,
+        # while NO_PROXY covering the redirect target would otherwise strip
+        # the proxy for that hop.
+        proxy_env = {
+            "HTTP_PROXY": "http://127.0.0.1:1",
+            "HTTPS_PROXY": "http://127.0.0.1:1",
+            # Deliberately does not cover localhost or 127.0.0.1, so neither
+            # hop would bypass the proxy under trust_env=True behavior
+            "NO_PROXY": "unrelated.example",
+        }
+        target = self.server.url("127.0.0.1", "/secret")
+        url = self.server.url("localhost", "/redirect-to/" + target)
+        with (
+            mock.patch.dict(os.environ, proxy_env, clear=False),
+            self.assertRaises(BlockedAddressError),
+        ):
+            http_client.get(url, timeout=5)
+        self.assertEqual(["/redirect-to/" + target], self.server.requests)
+
     @override_settings(LD_ALLOWED_INTERNAL_HOSTS="127.0.0.0/8")
     def test_connects_to_resolved_address(self):
         # The name is resolved once by the guard, and the connection is made to

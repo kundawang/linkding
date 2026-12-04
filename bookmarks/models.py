@@ -126,6 +126,53 @@ def bookmark_deleted(sender, instance, **kwargs):
                 )
 
 
+class BookmarkHealthCheck(models.Model):
+    """
+    Result of the latest manual link health check for a bookmark. There is at
+    most one row per bookmark. Rows are owned through the bookmark, so health
+    results are never shared between users.
+    """
+
+    # The URL responded with a successful status code (2xx/3xx)
+    STATUS_OK = "ok"
+    # The URL responded with a client or server error status code, such as 404
+    STATUS_ERROR = "error"
+    # The server could not be reached or did not respond in time. This may be
+    # temporary and is not treated as a permanently dead link.
+    STATUS_UNREACHABLE = "unreachable"
+    # The server signaled temporary unavailability (429/503)
+    STATUS_TEMPORARY = "temporary"
+    # The request was refused by the SSRF policy, e.g. a redirect led to an
+    # address on a private network. This is a policy decision, not a dead link.
+    STATUS_BLOCKED = "blocked"
+    STATUS_CHOICES = [
+        (STATUS_OK, "OK"),
+        (STATUS_ERROR, "Error"),
+        (STATUS_UNREACHABLE, "Unreachable"),
+        (STATUS_TEMPORARY, "Temporary failure"),
+        (STATUS_BLOCKED, "Blocked by security policy"),
+    ]
+    # Statuses that indicate a permanently unavailable link
+    FAILURE_STATUSES = [STATUS_ERROR]
+
+    bookmark = models.OneToOneField(
+        Bookmark, on_delete=models.CASCADE, related_name="health_check"
+    )
+    status = models.CharField(max_length=32, choices=STATUS_CHOICES)
+    # Human-readable explanation of the status, e.g. "HTTP 404" or
+    # "Connection timed out after 10 seconds"
+    detail = models.CharField(max_length=512, blank=True, default="")
+    http_status_code = models.IntegerField(null=True, blank=True)
+    checked_at = models.DateTimeField()
+
+    @property
+    def is_failure(self):
+        return self.status in self.FAILURE_STATUSES
+
+    def __str__(self):
+        return f"Health check {self.status} for {self.bookmark.url[:50]}"
+
+
 class BookmarkAsset(models.Model):
     TYPE_SNAPSHOT = "snapshot"
     TYPE_UPLOAD = "upload"

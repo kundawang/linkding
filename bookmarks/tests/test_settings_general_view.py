@@ -630,3 +630,55 @@ class SettingsGeneralViewTestCase(TestCase, BookmarkFactoryMixin):
             html,
             count=1,
         )
+
+
+class HealthCheckSettingsViewTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self) -> None:
+        user = self.get_or_create_test_user()
+        self.client.force_login(user)
+
+    def test_health_check_button_is_rendered(self):
+        response = self.client.get(reverse("linkding:settings.general"))
+        html = response.content.decode()
+
+        self.assertInHTML(
+            '<button class="btn mt-2" name="check_health">Check bookmark health</button>',
+            html,
+        )
+
+    def test_check_health_schedules_batch(self):
+        with patch.object(
+            tasks, "schedule_health_checks", return_value=True
+        ) as mock_schedule:
+            response = self.client.post(
+                reverse("linkding:settings.update"),
+                {"check_health": ""},
+                follow=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        mock_schedule.assert_called_once_with(self.user)
+        self.assertIn("Health check started", response.content.decode())
+
+    def test_check_health_reports_when_batch_already_running(self):
+        with patch.object(
+            tasks, "schedule_health_checks", return_value=False
+        ) as mock_schedule:
+            response = self.client.post(
+                reverse("linkding:settings.update"),
+                {"check_health": ""},
+                follow=True,
+            )
+
+        self.assertEqual(response.status_code, 200)
+        mock_schedule.assert_called_once_with(self.user)
+        self.assertIn("already running", response.content.decode())
+
+    def test_check_health_requires_authentication(self):
+        self.client.logout()
+        response = self.client.post(
+            reverse("linkding:settings.update"),
+            {"check_health": ""},
+        )
+
+        self.assertEqual(response.status_code, 302)

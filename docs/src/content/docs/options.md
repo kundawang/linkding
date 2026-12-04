@@ -87,7 +87,30 @@ Examples:
 - `*` - allow all hosts
 
 Blocked requests are logged as warnings.
-Note that configuring an HTTP proxy for linkding through the `HTTP_PROXY` / `HTTPS_PROXY` environment variables circumvents this protection, as all connections are then made to the proxy, which in turn connects to the actual host.
+HTTP proxies configured through the `HTTP_PROXY` / `HTTPS_PROXY` environment variables are ignored for requests to user-supplied URLs, as connecting through a proxy would bypass this protection.
+Note that the browser process that creates HTML snapshots uses its own network stack and is not covered by this option.
+
+### `LD_HEALTH_CHECK_BATCH_SIZE`
+
+Values: `Integer` | Default = `100`
+
+Maximum number of bookmarks that are checked in a single link health check batch.
+Health checks are started manually on the settings page and run in the background.
+Bookmarks that were never checked, or whose check result is oldest, are checked first, so starting another batch eventually covers a larger library.
+
+### `LD_HEALTH_CHECK_REQUEST_DELAY`
+
+Values: `Float` as seconds | Default = `0.5`
+
+Delay between individual requests within a health check batch.
+The delay keeps the request rate low to avoid hammering the websites that are being checked.
+
+### `LD_HEALTH_CHECK_TIMEOUT`
+
+Values: `Float` as seconds | Default = `10`
+
+Timeout for each health check request, applied both to establishing the connection and waiting for a response.
+A request that exceeds the timeout is recorded as a temporary failure, not as a dead link.
 
 ### `LD_REQUEST_MAX_CONTENT_LENGTH`
 

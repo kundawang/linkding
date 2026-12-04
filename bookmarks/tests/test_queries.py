@@ -2020,3 +2020,118 @@ class GetSharedTagsForQueryTestCase(TestCase, BookmarkFactoryMixin):
         )
         self.assertCountEqual(list(result), [python_tag])
         self.assertNotIn(other_tag, list(result))
+
+
+class HealthCheckSearchTestCase(TestCase, BookmarkFactoryMixin):
+    def setUp(self):
+        self.user = self.get_or_create_test_user()
+        self.profile = self.user.profile
+        self.ok_bookmark = self.setup_bookmark(url="https://example.com/ok")
+        self.dead_bookmark = self.setup_bookmark(url="https://example.com/dead")
+        self.temporary_bookmark = self.setup_bookmark(
+            url="https://example.com/temporary"
+        )
+        self.blocked_bookmark = self.setup_bookmark(url="https://example.com/blocked")
+        self.unreachable_bookmark = self.setup_bookmark(
+            url="https://example.com/unreachable"
+        )
+        self.never_checked_bookmark = self.setup_bookmark(
+            url="https://example.com/never"
+        )
+        from bookmarks.models import BookmarkHealthCheck
+
+        for bookmark, status in [
+            (self.ok_bookmark, BookmarkHealthCheck.STATUS_OK),
+            (self.dead_bookmark, BookmarkHealthCheck.STATUS_ERROR),
+            (self.temporary_bookmark, BookmarkHealthCheck.STATUS_TEMPORARY),
+            (self.blocked_bookmark, BookmarkHealthCheck.STATUS_BLOCKED),
+            (
+                self.unreachable_bookmark,
+                BookmarkHealthCheck.STATUS_UNREACHABLE,
+            ),
+        ]:
+            BookmarkHealthCheck.objects.create(
+                bookmark=bookmark,
+                status=status,
+                detail="test",
+                http_status_code=None,
+                checked_at=timezone.now(),
+            )
+
+    def _search(self, query_string):
+        return list(
+            queries.query_bookmarks(
+                self.user, self.profile, BookmarkSearch(q=query_string)
+            )
+        )
+
+    def test_status_dead_returns_only_permanent_failures(self):
+        result = self._search("!status:dead")
+
+        self.assertEqual([self.dead_bookmark], result)
+
+    def test_status_failure_is_alias_for_dead(self):
+        result = self._search("!status:failure")
+
+        self.assertEqual([self.dead_bookmark], result)
+
+    def test_temporary_and_unreachable_are_not_dead(self):
+        # A link that timed out or returned 429/503 must not show up among
+        # the failed links
+        dead = self._search("!status:dead")
+        self.assertNotIn(self.temporary_bookmark, dead)
+        self.assertNotIn(self.unreachable_bookmark, dead)
+        self.assertNotIn(self.blocked_bookmark, dead)
+
+        self.assertEqual([self.temporary_bookmark], self._search("!status:temporary"))
+        self.assertEqual(
+            [self.unreachable_bookmark], self._search("!status:unreachable")
+        )
+        self.assertEqual([self.blocked_bookmark], self._search("!status:blocked"))
+        self.assertEqual([self.ok_bookmark], self._search("!status:ok"))
+
+    def test_unchecked_returns_only_bookmarks_without_check(self):
+        result = self._search("!unchecked")
+
+        self.assertEqual([self.never_checked_bookmark], result)
+
+    def test_unknown_status_keyword_matches_nothing(self):
+        self.assertEqual([], self._search("!status:not-a-status"))
+
+    def test_dead_filter_works_in_legacy_search_mode(self):
+        self.profile.legacy_search = True
+        self.profile.save()
+
+        result = self._search("!status:dead")
+
+        self.assertEqual([self.dead_bookmark], result)
+
+    def test_unchecked_filter_works_in_legacy_search_mode(self):
+        self.profile.legacy_search = True
+        self.profile.save()
+
+        result = self._search("!unchecked")
+
+        self.assertEqual([self.never_checked_bookmark], result)
+
+    def test_dead_filter_is_scoped_to_owner(self):
+        from django.contrib.auth.models import User
+
+        from bookmarks.models import BookmarkHealthCheck
+
+        foreign_owner = User.objects.create_user(
+            "foreign", "foreign@example.com", "pw12345"
+        )
+        foreign_dead = self.setup_bookmark(
+            user=foreign_owner, url="https://example.org/dead"
+        )
+        BookmarkHealthCheck.objects.create(
+            bookmark=foreign_dead,
+            status=BookmarkHealthCheck.STATUS_ERROR,
+            detail="test",
+            checked_at=timezone.now(),
+        )
+
+        result = self._search("!status:dead")
+
+        self.assertEqual([self.dead_bookmark], result)

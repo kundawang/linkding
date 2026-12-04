@@ -10,6 +10,7 @@ from django.db.models.functions import Lower
 from bookmarks.models import (
     Bookmark,
     BookmarkBundle,
+    BookmarkHealthCheck,
     BookmarkSearch,
     Tag,
     UserProfile,
@@ -57,6 +58,44 @@ def query_shared_bookmarks(
     return _base_bookmarks_query(user, profile, search).filter(conditions)
 
 
+def _health_check_query(keyword: str) -> Q:
+    """
+    Converts a health check search keyword into a Q object.
+
+    Supported keywords:
+    - !status:dead / !status:failure - bookmarks whose latest check found a
+      permanently failed link (error status such as 404)
+    - !status:ok - successful checks
+    - !status:temporary - 429/503 responses, not treated as dead
+    - !status:unreachable - timeouts and connection errors, not treated as dead
+    - !status:blocked - requests refused by the SSRF policy
+    - !unchecked - bookmarks that have never been checked
+
+    Unknown keywords match nothing rather than everything, so that typos do
+    not silently return all bookmarks.
+    """
+    keyword = keyword.lower()
+
+    if keyword == "unchecked":
+        return Q(health_check__isnull=True)
+
+    if not keyword.startswith("status:"):
+        return Q(pk__in=[])
+
+    status_value = keyword.removeprefix("status:")
+    # "failure" is an alias for the dead category
+    if status_value in ("dead", "failure"):
+        return Q(
+            health_check__status__in=BookmarkHealthCheck.FAILURE_STATUSES,
+        )
+
+    valid_statuses = {choice[0] for choice in BookmarkHealthCheck.STATUS_CHOICES}
+    if status_value not in valid_statuses:
+        return Q(pk__in=[])
+
+    return Q(health_check__status=status_value)
+
+
 def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -> Q:
     if isinstance(ast_node, TermExpression):
         # Search across title, description, notes, URL
@@ -94,8 +133,9 @@ def _convert_ast_to_q_object(ast_node: SearchExpression, profile: UserProfile) -
         elif ast_node.keyword.lower() == "untagged":
             return Q(tags=None)
         else:
-            # Unknown keyword, return empty Q object (matches all)
-            return Q()
+            # Health check keywords (!status:..., !unchecked) and unknown
+            # keywords
+            return _health_check_query(ast_node.keyword)
 
     elif isinstance(ast_node, AndExpression):
         # Combine left and right with AND
@@ -169,6 +209,9 @@ def _filter_search_query_legacy(
     # Legacy unread bookmarks filter from query
     if query["unread"]:
         query_set = query_set.filter(unread=True)
+    # Health check keywords (!status:..., !unchecked)
+    for keyword in query["health_keywords"]:
+        query_set = query_set.filter(_health_check_query(keyword))
 
     return query_set
 
@@ -411,10 +454,16 @@ def parse_query_string(query_string):
     # Special search commands
     untagged = "!untagged" in keywords
     unread = "!unread" in keywords
+    health_keywords = [
+        word[1:]
+        for word in keywords
+        if word[0] == "!" and word not in ("!untagged", "!unread")
+    ]
 
     return {
         "search_terms": search_terms,
         "tag_names": tag_names,
         "untagged": untagged,
         "unread": unread,
+        "health_keywords": health_keywords,
     }

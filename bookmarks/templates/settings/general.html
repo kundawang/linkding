@@ -206,6 +206,18 @@ reddit.com/r/Music music reddit</pre>
           </div>
         {% endif %}
         <div class="form-group">
+          <label>Link health checks</label>
+          <div class="form-help">
+            Checks whether bookmarked URLs are still reachable. Each batch checks up to
+            {{ settings_health_check_batch_size }} bookmarks in the background, using a single, rate-limited
+            request per bookmark. Timeouts, temporary errors (429/503) and requests blocked by the
+            server-side request security policy are not marked as permanently dead.
+            Use the <code>!status:dead</code> search keyword to find bookmarks with failed links,
+            or <a href="{% url 'linkding:bookmarks.index' %}?q=!status:dead">view failed links</a>.
+          </div>
+          <button class="btn mt-2" name="check_health">Check bookmark health</button>
+        </div>
+        <div class="form-group">
           {% formfield form.default_mark_unread label="Create bookmarks as unread by default" has_help=True %}
           {% formhelp form.default_mark_unread %}
             Sets the default state for the "Mark as unread" option when creating a new bookmark.
