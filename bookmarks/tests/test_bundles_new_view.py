@@ -3,7 +3,7 @@ from urllib.parse import urlencode
 from django.test import TestCase
 from django.urls import reverse
 
-from bookmarks.models import BookmarkBundle
+from bookmarks.models import BookmarkBundle, BookmarkSearch
 from bookmarks.tests.helpers import BookmarkFactoryMixin, HtmlTestMixin
 
 
@@ -23,6 +23,9 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
             "excluded_tags": "excluded-tag",
             "filter_unread": BookmarkBundle.FILTER_STATE_YES,
             "filter_shared": BookmarkBundle.FILTER_STATE_NO,
+            "view_sort": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            "view_unread": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            "view_shared": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
         }
         return {**form_data, **overrides}
 
@@ -42,8 +45,51 @@ class BundleNewViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
         self.assertEqual(bundle.excluded_tags, form_data["excluded_tags"])
         self.assertEqual(bundle.filter_unread, form_data["filter_unread"])
         self.assertEqual(bundle.filter_shared, form_data["filter_shared"])
+        # Unset view preferences default to "Inherit default"
+        self.assertEqual(
+            bundle.view_sort, BookmarkBundle.VIEW_PREFERENCE_INHERIT
+        )
+        self.assertEqual(
+            bundle.view_unread, BookmarkBundle.VIEW_PREFERENCE_INHERIT
+        )
+        self.assertEqual(
+            bundle.view_shared, BookmarkBundle.VIEW_PREFERENCE_INHERIT
+        )
 
         self.assertRedirects(response, reverse("linkding:bundles.index"))
+
+    def test_should_create_bundle_with_view_preferences(self):
+        form_data = self.create_form_data(
+            {
+                "view_sort": BookmarkSearch.SORT_MODIFIED_ASC,
+                "view_unread": BookmarkBundle.FILTER_STATE_YES,
+                "view_shared": BookmarkBundle.FILTER_STATE_NO,
+            }
+        )
+
+        self.client.post(reverse("linkding:bundles.new"), form_data)
+
+        bundle = BookmarkBundle.objects.get(name=form_data["name"])
+        self.assertEqual(bundle.view_sort, BookmarkSearch.SORT_MODIFIED_ASC)
+        self.assertEqual(
+            bundle.view_unread, BookmarkBundle.FILTER_STATE_YES
+        )
+        self.assertEqual(
+            bundle.view_shared, BookmarkBundle.FILTER_STATE_NO
+        )
+
+    def test_new_form_renders_inherit_as_default_view_preference(self):
+        response = self.client.get(reverse("linkding:bundles.new"))
+
+        soup = self.make_soup(response.content.decode())
+        for field in ("view_sort", "view_unread", "view_shared"):
+            select = soup.select_one(f"select[name='{field}']")
+            self.assertIsNotNone(select)
+            selected = select.select_one("option[selected]")
+            self.assertEqual(
+                selected.attrs["value"],
+                BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            )
 
     def test_should_increment_order_for_subsequent_bundles(self):
         # Create first bundle

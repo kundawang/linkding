@@ -1,11 +1,11 @@
 from django.test import TestCase
 from django.urls import reverse
 
-from bookmarks.models import BookmarkBundle
-from bookmarks.tests.helpers import BookmarkFactoryMixin
+from bookmarks.models import BookmarkBundle, BookmarkSearch
+from bookmarks.tests.helpers import BookmarkFactoryMixin, HtmlTestMixin
 
 
-class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
+class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin, HtmlTestMixin):
     def setUp(self) -> None:
         user = self.get_or_create_test_user()
         self.client.force_login(user)
@@ -21,13 +21,22 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
             "excluded_tags": "excluded-tag",
             "filter_unread": BookmarkBundle.FILTER_STATE_YES,
             "filter_shared": BookmarkBundle.FILTER_STATE_NO,
+            "view_sort": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            "view_unread": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            "view_shared": BookmarkBundle.VIEW_PREFERENCE_INHERIT,
         }
         return {**form_data, **overrides}
 
     def test_should_edit_bundle(self):
         bundle = self.setup_bundle()
 
-        updated_data = self.create_form_data()
+        updated_data = self.create_form_data(
+            {
+                "view_sort": BookmarkSearch.SORT_TITLE_ASC,
+                "view_unread": BookmarkBundle.FILTER_STATE_YES,
+                "view_shared": BookmarkBundle.FILTER_STATE_NO,
+            }
+        )
 
         response = self.client.post(
             reverse("linkding:bundles.edit", args=[bundle.id]), updated_data
@@ -43,6 +52,59 @@ class BundleEditViewTestCase(TestCase, BookmarkFactoryMixin):
         self.assertEqual(bundle.excluded_tags, updated_data["excluded_tags"])
         self.assertEqual(bundle.filter_unread, updated_data["filter_unread"])
         self.assertEqual(bundle.filter_shared, updated_data["filter_shared"])
+        self.assertEqual(bundle.view_sort, BookmarkSearch.SORT_TITLE_ASC)
+        self.assertEqual(
+            bundle.view_unread, BookmarkBundle.FILTER_STATE_YES
+        )
+        self.assertEqual(
+            bundle.view_shared, BookmarkBundle.FILTER_STATE_NO
+        )
+
+    def test_should_render_view_preferences_with_prefilled_values(self):
+        bundle = self.setup_bundle(
+            name="Test Bundle",
+            view_sort=BookmarkSearch.SORT_TITLE_DESC,
+            view_unread=BookmarkBundle.FILTER_STATE_NO,
+            view_shared=BookmarkBundle.FILTER_STATE_YES,
+        )
+
+        response = self.client.get(reverse("linkding:bundles.edit", args=[bundle.id]))
+
+        self.assertEqual(response.status_code, 200)
+        soup = self.make_soup(response.content.decode())
+
+        sort_select = soup.select_one("select[name='view_sort']")
+        self.assertIsNotNone(sort_select)
+        selected = sort_select.select_one("option[selected]")
+        self.assertEqual(selected.attrs["value"], BookmarkSearch.SORT_TITLE_DESC)
+        # The inherit option exists
+        self.assertIsNotNone(
+            sort_select.select_one(
+                f"option[value='{BookmarkBundle.VIEW_PREFERENCE_INHERIT}']"
+            )
+        )
+
+        unread_select = soup.select_one("select[name='view_unread']")
+        selected = unread_select.select_one("option[selected]")
+        self.assertEqual(selected.attrs["value"], BookmarkBundle.FILTER_STATE_NO)
+
+        shared_select = soup.select_one("select[name='view_shared']")
+        selected = shared_select.select_one("option[selected]")
+        self.assertEqual(selected.attrs["value"], BookmarkBundle.FILTER_STATE_YES)
+
+    def test_should_render_inherit_selected_for_new_bundle_defaults(self):
+        bundle = self.setup_bundle(name="Test Bundle")
+
+        response = self.client.get(reverse("linkding:bundles.edit", args=[bundle.id]))
+
+        soup = self.make_soup(response.content.decode())
+        for field in ("view_sort", "view_unread", "view_shared"):
+            select = soup.select_one(f"select[name='{field}']")
+            selected = select.select_one("option[selected]")
+            self.assertEqual(
+                selected.attrs["value"],
+                BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+            )
 
     def test_should_render_edit_form_with_prefilled_fields(self):
         bundle = self.setup_bundle(

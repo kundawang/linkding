@@ -228,6 +228,21 @@ class BookmarkBundleForm(forms.ModelForm):
         required=False,
         widget=FormSelect,
     )
+    view_sort = forms.ChoiceField(
+        choices=BookmarkBundle.VIEW_SORT_CHOICES,
+        required=False,
+        widget=FormSelect,
+    )
+    view_unread = forms.ChoiceField(
+        choices=BookmarkBundle.VIEW_UNREAD_CHOICES,
+        required=False,
+        widget=FormSelect,
+    )
+    view_shared = forms.ChoiceField(
+        choices=BookmarkBundle.VIEW_SHARED_CHOICES,
+        required=False,
+        widget=FormSelect,
+    )
 
     class Meta:
         model = BookmarkBundle
@@ -239,6 +254,9 @@ class BookmarkBundleForm(forms.ModelForm):
             "excluded_tags",
             "filter_unread",
             "filter_shared",
+            "view_sort",
+            "view_unread",
+            "view_shared",
         ]
 
     def __init__(self, *args, **kwargs):

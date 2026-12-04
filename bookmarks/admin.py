@@ -284,6 +284,9 @@ class AdminBookmarkBundle(admin.ModelAdmin):
         "excluded_tags",
         "filter_shared",
         "filter_unread",
+        "view_sort",
+        "view_shared",
+        "view_unread",
         "date_created",
     )
     search_fields = ["name", "search", "any_tags", "all_tags", "excluded_tags"]

@@ -181,6 +181,9 @@ class BookmarkFactoryMixin:
         excluded_tags: str = "",
         filter_unread: str = BookmarkBundle.FILTER_STATE_OFF,
         filter_shared: str = BookmarkBundle.FILTER_STATE_OFF,
+        view_sort: str = BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+        view_unread: str = BookmarkBundle.VIEW_PREFERENCE_INHERIT,
+        view_shared: str = BookmarkBundle.VIEW_PREFERENCE_INHERIT,
         order: int = 0,
     ):
         if user is None:
@@ -197,6 +200,9 @@ class BookmarkFactoryMixin:
             excluded_tags=excluded_tags,
             filter_unread=filter_unread,
             filter_shared=filter_shared,
+            view_sort=view_sort,
+            view_unread=view_unread,
+            view_shared=view_shared,
             order=order,
         )
         bundle.save()

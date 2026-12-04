@@ -194,16 +194,29 @@ def render_bookmarks_update(request, bookmark_list, tag_cloud, details):
 
 
 def search_action(request: HttpRequest):
+    profile_preferences = request.user_profile.search_preferences
+
     if "save" in request.POST:
         if not request.user.is_authenticated:
             return HttpResponseForbidden()
-        search = BookmarkSearch.from_request(request, request.POST)
-        request.user_profile.search_preferences = search.preferences_dict
-        request.user_profile.save()
+        # Build the search without preference fallback so that missing form
+        # values resolve to the built-in defaults, rather than keeping the
+        # previously stored preferences.
+        save_search = BookmarkSearch.from_request(request, request.POST)
+        if save_search.bundle:
+            # Save as default for the currently active bundle. Unset values
+            # ("Inherit default") restore the global preference within the bundle.
+            save_search.bundle.view_sort = save_search.sort
+            save_search.bundle.view_shared = save_search.shared
+            save_search.bundle.view_unread = save_search.unread
+            save_search.bundle.save()
+        else:
+            request.user_profile.search_preferences = save_search.preferences_dict
+            request.user_profile.save()
 
     # redirect to base url including new query params
     search = BookmarkSearch.from_request(
-        request, request.POST, request.user_profile.search_preferences
+        request, request.POST, profile_preferences
     )
     base_url = request.path
     query_params = search.query_params

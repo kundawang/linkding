@@ -194,6 +194,31 @@ class BookmarkBundle(models.Model):
         (FILTER_STATE_YES, "Shared"),
         (FILTER_STATE_NO, "Unshared"),
     ]
+    # View preferences define the default sort and view filters that are
+    # applied when opening the bundle. An empty value means the preference is
+    # not set and is inherited from the user's global search preferences.
+    VIEW_PREFERENCE_INHERIT = ""
+    VIEW_SORT_CHOICES = [
+        (VIEW_PREFERENCE_INHERIT, "Inherit default"),
+        ("added_asc", "Added ascending"),
+        ("added_desc", "Added descending"),
+        ("modified_asc", "Modified ascending"),
+        ("modified_desc", "Modified descending"),
+        ("title_asc", "Title ascending"),
+        ("title_desc", "Title descending"),
+    ]
+    VIEW_UNREAD_CHOICES = [
+        (VIEW_PREFERENCE_INHERIT, "Inherit default"),
+        (FILTER_STATE_OFF, "All"),
+        (FILTER_STATE_YES, "Unread"),
+        (FILTER_STATE_NO, "Read"),
+    ]
+    VIEW_SHARED_CHOICES = [
+        (VIEW_PREFERENCE_INHERIT, "Inherit default"),
+        (FILTER_STATE_OFF, "All"),
+        (FILTER_STATE_YES, "Shared"),
+        (FILTER_STATE_NO, "Unshared"),
+    ]
 
     name = models.CharField(max_length=256, blank=False)
     search = models.CharField(max_length=256, blank=True)
@@ -212,6 +237,24 @@ class BookmarkBundle(models.Model):
         blank=False,
         default=FILTER_STATE_OFF,
     )
+    view_sort = models.CharField(
+        max_length=16,
+        choices=VIEW_SORT_CHOICES,
+        blank=True,
+        default=VIEW_PREFERENCE_INHERIT,
+    )
+    view_unread = models.CharField(
+        max_length=3,
+        choices=VIEW_UNREAD_CHOICES,
+        blank=True,
+        default=VIEW_PREFERENCE_INHERIT,
+    )
+    view_shared = models.CharField(
+        max_length=3,
+        choices=VIEW_SHARED_CHOICES,
+        blank=True,
+        default=VIEW_PREFERENCE_INHERIT,
+    )
     order = models.IntegerField(null=False, default=0)
     date_created = models.DateTimeField(auto_now_add=True, null=False)
     date_modified = models.DateTimeField(auto_now=True, null=False)
@@ -219,6 +262,25 @@ class BookmarkBundle(models.Model):
 
     def __str__(self):
         return self.name
+
+    @property
+    def view_preferences(self) -> dict:
+        """Default view preferences applied when opening the bundle.
+
+        Only set values are returned, so unset preferences fall back to the
+        user's global search preferences and ultimately to the built-in
+        defaults. The returned keys match the preference names of
+        BookmarkSearch.
+        """
+        return {
+            key: value
+            for key, value in {
+                "sort": self.view_sort,
+                "shared": self.view_shared,
+                "unread": self.view_unread,
+            }.items()
+            if value
+        }
 
 
 class BookmarkSearch:
@@ -340,8 +402,19 @@ class BookmarkSearch:
                 else:
                     initial_values[param] = value
 
+        # Merge preference layers for the current bundle:
+        # built-in defaults < global user preferences < bundle defaults <
+        # explicit query parameters. Bundle defaults only take effect while a
+        # bundle is active; leaving the bundle restores the global preferences.
+        bundle = initial_values.get("bundle")
+        merged_preferences = {**(preferences or {})}
+        if bundle:
+            merged_preferences.update(bundle.view_preferences)
+
         return BookmarkSearch(
-            **initial_values, preferences=preferences, request=request
+            **initial_values,
+            preferences=merged_preferences,
+            request=request,
         )
 
 

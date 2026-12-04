@@ -15,6 +15,9 @@ class BundlesApiTestCase(LinkdingApiTestCase, BookmarkFactoryMixin):
         self.assertEqual(bundle.excluded_tags, data["excluded_tags"])
         self.assertEqual(bundle.filter_unread, data["filter_unread"])
         self.assertEqual(bundle.filter_shared, data["filter_shared"])
+        self.assertEqual(bundle.view_sort, data["view_sort"])
+        self.assertEqual(bundle.view_unread, data["view_unread"])
+        self.assertEqual(bundle.view_shared, data["view_shared"])
         self.assertEqual(bundle.order, data["order"])
         self.assertEqual(
             bundle.date_created.isoformat().replace("+00:00", "Z"), data["date_created"]

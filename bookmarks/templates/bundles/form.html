@@ -47,6 +47,27 @@
     Limit matches to shared or unshared bookmarks.
   {% endformhelp %}
 </div>
+<div class="form-group">
+  {% formlabel form.view_sort "Default sort" %}
+  {% formfield form.view_sort has_help=True %}
+  {% formhelp form.view_sort %}
+    Sort order applied when opening this bundle. Inherits your global preference unless overridden here.
+  {% endformhelp %}
+</div>
+<div class="form-group">
+  {% formlabel form.view_unread "Default reading state filter" %}
+  {% formfield form.view_unread has_help=True %}
+  {% formhelp form.view_unread %}
+    Reading state filter applied when opening this bundle. Inherits your global preference unless overridden here.
+  {% endformhelp %}
+</div>
+<div class="form-group">
+  {% formlabel form.view_shared "Default sharing state filter" %}
+  {% formfield form.view_shared has_help=True %}
+  {% formhelp form.view_shared %}
+    Sharing state filter applied when opening this bundle. Inherits your global preference unless overridden here.
+  {% endformhelp %}
+</div>
 <div class="form-footer d-flex mt-4">
   <input type="submit"
          name="save"
