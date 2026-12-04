@@ -313,6 +313,41 @@ reddit.com/r/Music music reddit</pre>
             <input class="form-input" type="file" name="import_file">
             <input type="submit" class="input-group-btn btn btn-primary" value="Upload">
           </div>
+          <div class="form-input-hint">
+            The file picker also accepts WACZ (Web Archive Collection Zipped) archives, which are imported through the
+            WACZ import below.
+          </div>
+        </div>
+      </form>
+    </section>
+    {# WACZ import section #}
+    <section aria-labelledby="wacz-import-heading">
+      <h2 id="wacz-import-heading">Import WACZ archive</h2>
+      <p>
+        Import seed pages from a WACZ archive exported by a browser archiver. The page title, URL and capture time are
+        read from the archive manifest (<code>datapackage.json</code> and <code>pages/pages.jsonl</code>). Each seed
+        page creates a new bookmark or matches an existing bookmark of yours, and the original WACZ file is attached to
+        each bookmark as a private download that only you can access. Importing the same archive again does not create
+        duplicate bookmarks or attachments.
+      </p>
+      <form method="post"
+            enctype="multipart/form-data"
+            action="{% url 'linkding:settings.import_wacz' %}">
+        {% csrf_token %}
+        <div class="form-group">
+          <div class="input-group width-75 width-md-100">
+            <input class="form-input"
+                   type="file"
+                   name="wacz_file"
+                   accept=".wacz,application/zip,application/wacz">
+            <input type="submit"
+                   class="input-group-btn btn btn-primary"
+                   value="Import WACZ">
+          </div>
+          <div class="form-input-hint">
+            Maximum archive size: {{ wacz_max_size_mb }} MB. Archives with unsafe member paths, excessive decompression
+            sizes or corrupted indexes are rejected without importing anything.
+          </div>
         </div>
       </form>
     </section>

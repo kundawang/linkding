@@ -356,3 +356,43 @@ Example: `LD_SINGLEFILE_OPTIONS=--user-agent="Mozilla/5.0 (Macintosh; Intel Mac 
 Values: `true` or `false` | Default =  `false`
 
 Set uWSGI [disable-logging](https://uwsgi-docs.readthedocs.io/en/latest/Options.html#disable-logging) parameter to disable request logs, except for requests with a client (4xx) or server (5xx) error response.
+
+### WACZ import limits
+
+The [WACZ archive import](/archiving#importing-wacz-archives) validates uploads against the following safety limits. Archives exceeding any limit are rejected without importing anything.
+
+### `LD_WACZ_MAX_FILE_SIZE`
+
+Values: `Integer` (bytes) | Default = `104857600` (100 MiB)
+
+Maximum size of the uploaded `.wacz` file.
+
+### `LD_WACZ_MAX_UNCOMPRESSED_SIZE`
+
+Values: `Integer` (bytes) | Default = `524288000` (500 MiB)
+
+Maximum total uncompressed size of all members inside the WACZ ZIP.
+
+### `LD_WACZ_MAX_COMPRESSION_RATIO`
+
+Values: `Integer` | Default = `200`
+
+Maximum allowed compression expansion ratio (`uncompressed size / compressed size`) for an individual ZIP member of at least 1 MiB. Members exceeding this are treated as compression bombs.
+
+### `LD_WACZ_MAX_PAGES`
+
+Values: `Integer` | Default = `1000`
+
+Maximum number of seed pages imported from a single WACZ archive.
+
+### `LD_WACZ_MAX_PAGES_INDEX_SIZE`
+
+Values: `Integer` (bytes) | Default = `10485760` (10 MiB)
+
+Maximum size of the `pages/pages.jsonl` index.
+
+### `LD_WACZ_MAX_MANIFEST_SIZE`
+
+Values: `Integer` (bytes) | Default = `2097152` (2 MiB)
+
+Maximum size of the `datapackage.json` manifest.

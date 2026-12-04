@@ -21,6 +21,7 @@ from bookmarks.models import (
     GlobalSettings,
 )
 from bookmarks.services import exporter, importer, tasks
+from bookmarks.services import wacz as wacz_service
 from bookmarks.type_defs import HttpRequest
 from bookmarks.utils import app_version
 from bookmarks.views import access
@@ -59,6 +60,9 @@ def general(request: HttpRequest, status=200, context_overrides=None):
             "success_message": success_message,
             "error_message": error_message,
             "version_info": version_info,
+            "wacz_max_size_mb": max(
+                1, django_settings.LD_WACZ_MAX_FILE_SIZE // (1024 * 1024)
+            ),
             **context_overrides,
         },
         status=status,
@@ -252,6 +256,11 @@ def bookmark_import(request: HttpRequest):
         )
         return HttpResponseRedirect(reverse("linkding:settings.general"))
 
+    # WACZ archives are ZIP files; route them to the dedicated importer so the
+    # same file picker accepts both Netscape HTML and WACZ files.
+    if wacz_service.looks_like_wacz(import_file):
+        return _import_wacz_response(request, import_file)
+
     try:
         content = import_file.read().decode()
         result = importer.import_netscape_html(content, request.user, import_options)
@@ -268,6 +277,57 @@ def bookmark_import(request: HttpRequest):
         messages.error(
             request,
             "An error occurred during bookmark import.",
+            "settings_error_message",
+        )
+
+    return HttpResponseRedirect(reverse("linkding:settings.general"))
+
+
+@login_required
+def bookmark_wacz_import(request: HttpRequest):
+    wacz_file = request.FILES.get("wacz_file")
+    if wacz_file is None:
+        # Also accept the generic import field for API/scripted callers.
+        wacz_file = request.FILES.get("import_file")
+
+    if wacz_file is None:
+        messages.error(
+            request,
+            "Please select a WACZ archive file to import.",
+            "settings_error_message",
+        )
+        return HttpResponseRedirect(reverse("linkding:settings.general"))
+
+    return _import_wacz_response(request, wacz_file)
+
+
+def _import_wacz_response(request: HttpRequest, wacz_file):
+    try:
+        result = wacz_service.import_wacz(wacz_file, request.user)
+        messages.success(
+            request,
+            f"{result.total} bookmarks were successfully imported.",
+            "settings_success_message",
+        )
+        attachment_count = result.assets_created + result.assets_reused
+        messages.success(
+            request,
+            f'WACZ archive "{result.archive_filename}" is attached as a private '
+            f"download to {attachment_count} bookmark(s).",
+            "settings_success_message",
+        )
+    except wacz_service.WaczImportError as error:
+        logger.warning("WACZ import rejected: %s", error)
+        messages.error(
+            request,
+            f"WACZ import failed: {error}",
+            "settings_error_message",
+        )
+    except Exception:
+        logging.exception("Unexpected error during WACZ import")
+        messages.error(
+            request,
+            "An error occurred during WACZ import.",
             "settings_error_message",
         )
 

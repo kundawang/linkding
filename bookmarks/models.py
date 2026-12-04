@@ -129,6 +129,9 @@ def bookmark_deleted(sender, instance, **kwargs):
 class BookmarkAsset(models.Model):
     TYPE_SNAPSHOT = "snapshot"
     TYPE_UPLOAD = "upload"
+    # Original WACZ (Web Archive Collection Zipped) archive imported from a
+    # browser archiver; one private copy is attached per seeded bookmark.
+    TYPE_WACZ_ARCHIVE = "wacz_archive"
 
     CONTENT_TYPE_HTML = "text/html"
     CONTENT_TYPE_PDF = "application/pdf"
@@ -146,6 +149,11 @@ class BookmarkAsset(models.Model):
     display_name = models.CharField(max_length=2048, blank=True, null=False)
     status = models.CharField(max_length=64, blank=False, null=False)
     gzip = models.BooleanField(default=False, null=False)
+    # SHA-256 of the source archive for WACZ imports; used to make repeated
+    # imports idempotent. Empty for assets created through other flows.
+    source_hash = models.CharField(
+        max_length=64, blank=True, default="", null=False, db_index=True
+    )
 
     @property
     def download_name(self):

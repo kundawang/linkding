@@ -62,3 +62,20 @@ The linkding and Singlefile extensions communicate using store-specific extensio
 - If you install linkding from Firefox Add-ons, install Singlefile from Firefox Add-ons as well
 
 This is particularly relevant for Microsoft Edge users, as Edge can install extensions from both the Chrome Web Store and the Microsoft Edge Add-ons store. If the extensions are installed from different stores, the automatic Singlefile integration will not work.
+
+## Importing WACZ Archives
+
+Browser archivers such as the [ArchiveWeb.page](https://github.com/webrecorder/archiveweb.page) extension export a [WACZ](https://specs.webrecorder.net/wacz/) (Web Archive Collection Zipped) file. A WACZ is a ZIP container that bundles a `datapackage.json` manifest, a `pages/pages.jsonl` index of seed pages (title, URL and capture timestamp) and the original WARC capture files.
+
+Linkding can import a WACZ from the **Settings → Import** page, using the **Import WACZ archive** form (the regular bookmark file picker also detects WACZ files automatically):
+
+- Every seed page in the manifest is turned into a bookmark using its title, URL and capture time. If you already have a bookmark for the same URL (matched within your own account), it is updated instead of duplicated.
+- The original WACZ file is stored as a file attachment on each imported or matched bookmark. The attachment is only accessible to the bookmark owner (and follows the usual sharing rules of the bookmark), so other users cannot download it.
+- Importing the same WACZ again is idempotent: it matches the existing bookmarks and attachments and does not create duplicate bookmarks or store duplicate archive files.
+- Imports are atomic and size-limited. Archives that contain unsafe ZIP member paths (path traversal), compression bombs, an oversized index or a corrupted manifest/index are rejected before anything is written, so a failed import never leaves a partial batch of bookmarks or attachments.
+
+The import limits can be tuned with the `LD_WACZ_*` environment variables documented in [Options](/options#list-of-options). A command-line import is also available:
+
+```sh
+python manage.py import_wacz /path/to/archive.wacz <username>
+```

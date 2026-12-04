@@ -340,6 +340,22 @@ LD_SINGLEFILE_OPTIONS = os.getenv("LD_SINGLEFILE_OPTIONS", "")
 LD_SINGLEFILE_TIMEOUT_SEC = float(os.getenv("LD_SINGLEFILE_TIMEOUT_SEC", 120))
 LD_SNAPSHOT_PDF_MAX_SIZE = int(os.getenv("LD_SNAPSHOT_PDF_MAX_SIZE", 15728640))  # 15MB
 
+# WACZ archive import settings
+# Maximum size of the uploaded WACZ file in bytes (default 100 MiB)
+LD_WACZ_MAX_FILE_SIZE = int(os.getenv("LD_WACZ_MAX_FILE_SIZE", 104857600))
+# Maximum total uncompressed size of all ZIP members in bytes (default 500 MiB)
+LD_WACZ_MAX_UNCOMPRESSED_SIZE = int(
+    os.getenv("LD_WACZ_MAX_UNCOMPRESSED_SIZE", 524288000)
+)
+# Reject members whose compressed/uncompressed expansion ratio exceeds this
+LD_WACZ_MAX_COMPRESSION_RATIO = int(os.getenv("LD_WACZ_MAX_COMPRESSION_RATIO", 200))
+# Maximum number of seed pages imported from a single WACZ
+LD_WACZ_MAX_PAGES = int(os.getenv("LD_WACZ_MAX_PAGES", 1000))
+# Maximum size of the pages JSONL index in bytes (default 10 MiB)
+LD_WACZ_MAX_PAGES_INDEX_SIZE = int(os.getenv("LD_WACZ_MAX_PAGES_INDEX_SIZE", 10485760))
+# Maximum size of datapackage.json in bytes (default 2 MiB)
+LD_WACZ_MAX_MANIFEST_SIZE = int(os.getenv("LD_WACZ_MAX_MANIFEST_SIZE", 2097152))
+
 # Monolith isn't used at the moment, as the local snapshot implementation
 # switched to single-file after the prototype. Keeping this around in case
 # it turns out to be useful in the future.
