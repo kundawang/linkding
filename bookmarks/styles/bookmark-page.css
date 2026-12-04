@@ -512,7 +512,13 @@ ld-bookmark-page {
 
   &[data-bulk-action="bulk_tag"],
   &[data-bulk-action="bulk_untag"] {
-    & ld-tag-autocomplete {
+    & ld-tag-autocomplete:not(.bulk-replace-tags-field) {
+      display: inline-block;
+    }
+  }
+
+  &[data-bulk-action="bulk_replace_tag"] {
+    & ld-tag-autocomplete[class~="bulk-replace-tags-field"] {
       display: inline-block;
     }
   }

@@ -7,6 +7,9 @@ from django.utils import timezone
 from bookmarks.models import Bookmark, Tag
 from bookmarks.services import tasks, website_loader
 from bookmarks.services.bookmarks import (
+    BookmarksNotOwnedForReplacement,
+    TagNotFoundForReplacement,
+    TagReplaceError,
     archive_bookmark,
     archive_bookmarks,
     create_bookmark,
@@ -16,6 +19,7 @@ from bookmarks.services.bookmarks import (
     mark_bookmarks_as_read,
     mark_bookmarks_as_unread,
     refresh_bookmarks_metadata,
+    replace_tag_bookmarks,
     share_bookmarks,
     tag_bookmarks,
     unarchive_bookmark,
@@ -751,6 +755,324 @@ class BookmarkServiceTestCase(TestCase, BookmarkFactoryMixin):
         self.assertCountEqual(bookmark1.tags.all(), [])
         self.assertCountEqual(bookmark2.tags.all(), [])
         self.assertCountEqual(bookmark3.tags.all(), [])
+
+    def test_replace_tag_bookmarks(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag, other_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id, bookmark3.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag, other_tag])
+        self.assertEqual(0, Bookmark.objects.filter(tags=old_tag).count())
+
+    def test_replace_tag_bookmarks_should_only_replace_selected_bookmarks(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark3.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag])
+
+    def test_replace_tag_bookmarks_should_ignore_selected_bookmarks_without_old_tag(
+        self,
+    ):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[other_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag, other_tag])
+        # Bookmarks that do not have the old tag must not receive the new tag
+        self.assertCountEqual(bookmark2.tags.all(), [other_tag])
+
+    def test_replace_tag_bookmarks_should_reuse_existing_target_tag(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id, bookmark3.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertEqual(2, Tag.objects.count())
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag])
+
+    def test_replace_tag_bookmarks_should_create_target_tag(self):
+        old_tag = self.setup_tag(name="old-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id],
+            old_tag.name,
+            "new-project",
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+
+        new_tag = Tag.objects.get(name="new-project")
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+
+    def test_replace_tag_bookmarks_should_be_idempotent(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag, new_tag])
+
+        BookmarkToTagRelationShip = Bookmark.tags.through
+
+        # Submitting the same replacement twice must not create duplicate
+        # associations or otherwise change the result
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+        replace_tag_bookmarks(
+            [bookmark1.id, bookmark2.id],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertEqual(3, BookmarkToTagRelationShip.objects.count())
+
+    def test_replace_tag_bookmarks_should_accept_mix_of_int_and_string_ids(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag])
+
+        replace_tag_bookmarks(
+            [str(bookmark1.id), bookmark2.id, str(bookmark3.id)],
+            old_tag.name,
+            new_tag.name,
+            self.get_or_create_test_user(),
+        )
+
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [new_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [new_tag])
+
+    def test_replace_tag_bookmarks_should_fail_if_old_tag_is_not_owned_by_user(self):
+        other_user = self.setup_user()
+        old_tag = self.setup_tag(user=other_user, name="old-project")
+        current_user = self.get_or_create_test_user()
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+
+        with self.assertRaises(TagNotFoundForReplacement):
+            replace_tag_bookmarks(
+                [bookmark1.id, bookmark2.id],
+                old_tag.name,
+                "new-project",
+                current_user,
+            )
+
+        # Nothing was created or modified
+        self.assertEqual(0, Tag.objects.filter(owner=current_user).count())
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+
+    def test_replace_tag_bookmarks_should_roll_back_if_bookmark_not_owned(self):
+        other_user = self.setup_user()
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag])
+        inaccessible_bookmark = self.setup_bookmark(user=other_user, tags=[old_tag])
+
+        with self.assertRaises(BookmarksNotOwnedForReplacement):
+            replace_tag_bookmarks(
+                [bookmark1.id, bookmark2.id, inaccessible_bookmark.id],
+                old_tag.name,
+                new_tag.name,
+                self.get_or_create_test_user(),
+            )
+
+        # The whole batch was rolled back, both owned and foreign bookmarks
+        # still have the original tags
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        inaccessible_bookmark.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag])
+        self.assertCountEqual(inaccessible_bookmark.tags.all(), [old_tag])
+
+    def test_replace_tag_bookmarks_should_roll_back_on_write_failure(self):
+        old_tag = self.setup_tag(name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        other_tag = self.setup_tag(name="other")
+        bookmark1 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark2 = self.setup_bookmark(tags=[old_tag, other_tag])
+        bookmark3 = self.setup_bookmark(tags=[old_tag, other_tag])
+
+        BookmarkToTagRelationShip = Bookmark.tags.through
+
+        def failing_bulk_create(*args, **kwargs):
+            # Let the deletion happen, then fail while writing the new
+            # associations to verify that the deletion is rolled back as well
+            raise RuntimeError("Injected write failure")
+
+        with (
+            patch.object(
+                BookmarkToTagRelationShip.objects,
+                "bulk_create",
+                side_effect=failing_bulk_create,
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            replace_tag_bookmarks(
+                [bookmark1.id, bookmark2.id, bookmark3.id],
+                old_tag.name,
+                new_tag.name,
+                self.get_or_create_test_user(),
+            )
+
+        # Both the deletions and the creations were rolled back
+        bookmark1.refresh_from_db()
+        bookmark2.refresh_from_db()
+        bookmark3.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [old_tag, other_tag])
+        self.assertCountEqual(bookmark2.tags.all(), [old_tag, other_tag])
+        self.assertCountEqual(bookmark3.tags.all(), [old_tag, other_tag])
+        self.assertEqual(6, BookmarkToTagRelationShip.objects.count())
+
+    def test_replace_tag_bookmarks_should_not_modify_unaffected_bookmarks(self):
+        other_user = self.setup_user()
+        current_user = self.get_or_create_test_user()
+        old_tag = self.setup_tag(name="old-project")
+        foreign_old_tag = self.setup_tag(user=other_user, name="old-project")
+        new_tag = self.setup_tag(name="new-project")
+        bookmark1 = self.setup_bookmark(tags=[old_tag])
+        foreign_bookmark = self.setup_bookmark(user=other_user, tags=[foreign_old_tag])
+
+        replace_tag_bookmarks(
+            [bookmark1.id],
+            old_tag.name,
+            new_tag.name,
+            current_user,
+        )
+
+        bookmark1.refresh_from_db()
+        foreign_bookmark.refresh_from_db()
+
+        self.assertCountEqual(bookmark1.tags.all(), [new_tag])
+        self.assertCountEqual(foreign_bookmark.tags.all(), [foreign_old_tag])
+
+    def test_replace_tag_bookmarks_with_empty_selection_does_nothing(self):
+        old_tag = self.setup_tag(name="old-project")
+        bookmark = self.setup_bookmark(tags=[old_tag])
+
+        replace_tag_bookmarks(
+            [],
+            old_tag.name,
+            "new-project",
+            self.get_or_create_test_user(),
+        )
+
+        bookmark.refresh_from_db()
+        self.assertCountEqual(bookmark.tags.all(), [old_tag])
+        self.assertEqual(1, Tag.objects.count())
+
+    def test_replace_tag_bookmarks_should_fail_for_multiple_old_tags(self):
+        tag1 = self.setup_tag(name="tag1")
+        tag2 = self.setup_tag(name="tag2")
+        bookmark = self.setup_bookmark(tags=[tag1, tag2])
+
+        with self.assertRaises(TagReplaceError):
+            replace_tag_bookmarks(
+                [bookmark.id],
+                f"{tag1.name},{tag2.name}",
+                "new-project",
+                self.get_or_create_test_user(),
+            )
+
+        bookmark.refresh_from_db()
+        self.assertCountEqual(bookmark.tags.all(), [tag1, tag2])
+
+    def test_replace_tag_bookmarks_should_fail_for_multiple_new_tags(self):
+        old_tag = self.setup_tag(name="old-project")
+        bookmark = self.setup_bookmark(tags=[old_tag])
+
+        with self.assertRaises(TagReplaceError):
+            replace_tag_bookmarks(
+                [bookmark.id],
+                old_tag.name,
+                "new-project,other-project",
+                self.get_or_create_test_user(),
+            )
+
+        bookmark.refresh_from_db()
+        self.assertCountEqual(bookmark.tags.all(), [old_tag])
 
     def test_mark_bookmarks_as_read(self):
         bookmark1 = self.setup_bookmark(unread=True)

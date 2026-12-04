@@ -15,6 +15,7 @@
     <option value="bulk_delete">Delete</option>
     <option value="bulk_tag">Add tags</option>
     <option value="bulk_untag">Remove tags</option>
+    <option value="bulk_replace_tag">Replace tags</option>
     <option value="bulk_read">Mark as read</option>
     <option value="bulk_unread">Mark as unread</option>
     {% if request.user_profile.enable_sharing %}
@@ -27,6 +28,16 @@
   <ld-tag-autocomplete input-name="bulk_tag_string"
                        input-placeholder="Tag names..."
                        variant="small">
+  </ld-tag-autocomplete>
+  <ld-tag-autocomplete input-name="bulk_old_tag_string"
+                       input-placeholder="Old tag name..."
+                       variant="small"
+                       class="bulk-replace-tags-field">
+  </ld-tag-autocomplete>
+  <ld-tag-autocomplete input-name="bulk_new_tag_string"
+                       input-placeholder="New tag name..."
+                       variant="small"
+                       class="bulk-replace-tags-field">
   </ld-tag-autocomplete>
   <button data-confirm
           type="submit"
